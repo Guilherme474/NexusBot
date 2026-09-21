@@ -18,12 +18,14 @@ async function syncCloudBotState(){
     cloudStatus=s;
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
-    if(s?.last_signal){
+    const d=s?.last_signal_decision||{};
+    if(s?.last_signal&&d.queued){
       sinal=normalizarSinalNexus(s.last_signal);
-      const d=s.last_signal_decision||{};
-      veredito=d.queued?{ok:true}:((d.reason&&d.reason!=='sinal duplicado')?{ok:false,reason:d.reason}:veredito);
+      veredito={ok:true};
+    }else if(d.reason&&d.reason!=='sinal duplicado'){
+      veredito={ok:false,reason:d.reason};
     }
-    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:s?.last_signal_decision?.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
+    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:d.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
     renderTudo();
     return s;
   }catch(e){return null;}
