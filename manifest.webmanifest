@@ -1,0 +1,10 @@
+{
+  "name": "NEXUS BOT",
+  "short_name": "NEXUS BOT",
+  "description": "Executor de sinais do NEXUS Binary",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05070d",
+  "theme_color": "#05070d"
+}
