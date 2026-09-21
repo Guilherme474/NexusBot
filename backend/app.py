@@ -19,19 +19,22 @@ def _cipher():
     if not CREDENTIALS_KEY: raise RuntimeError('Cofre de credenciais não configurado')
     return Fernet(CREDENTIALS_KEY)
 
+def _credential_store():
+    if not CREDENTIALS_FILE.exists(): return {}
+    try:
+        return json.loads(_cipher().decrypt(CREDENTIALS_FILE.read_bytes()).decode())
+    except (InvalidToken,ValueError,json.JSONDecodeError): return {}
+
 def _save_credentials(broker,email,password):
     CREDENTIALS_FILE.parent.mkdir(parents=True,exist_ok=True)
-    data={'broker':broker,'email':email,'password':password}
-    tmp=CREDENTIALS_FILE.with_suffix('.tmp')
-    tmp.write_bytes(_cipher().encrypt(json.dumps(data).encode()))
+    store=_credential_store()
+    store[broker]={"email":email,"password":password}
+    tmp=CREDENTIALS_FILE.with_suffix(".tmp")
+    tmp.write_bytes(_cipher().encrypt(json.dumps(store).encode()))
     os.replace(tmp,CREDENTIALS_FILE)
 
 def _load_credentials(broker):
-    if not CREDENTIALS_FILE.exists(): return None
-    try:
-        data=json.loads(_cipher().decrypt(CREDENTIALS_FILE.read_bytes()).decode())
-        return data if data.get('broker')==broker else None
-    except (InvalidToken,ValueError,json.JSONDecodeError): return None
+    return _credential_store().get(broker)
 
 class BrokerLogin(BaseModel):
     email: str
