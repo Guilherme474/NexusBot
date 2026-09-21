@@ -15,9 +15,14 @@ function desarmar(motivo,alerta=false){autoRealArmado=false;fila=[];avisoBot=mot
 async function syncCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
-    if(s?.config?.mode==='real')autoRealArmado=!!s.enabled;
-    else autoDemoAtivo=!!s.enabled;
-    if(s?.status)veredito=s.status.startsWith('SINAL BLOQUEADO')?{ok:false}:{ok:true};
+    autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
+    autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
+    if(s?.last_signal){
+      sinal=normalizarSinalNexus(s.last_signal);
+      const d=s.last_signal_decision||{};
+      veredito=d.queued?{ok:true}:((d.reason&&d.reason!=='sinal duplicado')?{ok:false}:veredito);
+    }
+    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false};
     renderTudo();
     return s;
   }catch(e){return null;}
