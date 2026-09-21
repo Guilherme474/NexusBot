@@ -43,6 +43,7 @@ class State:
     worker: Optional[asyncio.Task]=None
     last_signal: Optional[dict]=None
     last_signal_decision: Optional[dict]=None
+    execution: Optional[dict]=None
 
 state=State()
 _executor=None
@@ -80,16 +81,20 @@ async def _run_signal(item):
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
     if _executor is None: raise RuntimeError("Executor da corretora não configurado")
+    state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
     payout=await _executor.payout(s.pair,s.operationType)
+    state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     if payout*100<c.min_payout:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
         return
     value=_entry_amount(); legs=[]; result=None
     for level in range(c.gale_level+1):
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
+        state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
         result=await _executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
             expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType)
+        state.execution={"stage":"ORDEM_RESULTADO","signal":s.model_dump(),"level":level,"amount":value,"result":result,"at":time.time()}
         legs.append({"level":level,"amount":value,**result})
         if result["win"]: break
         value=round(value*c.gale_multiplier,2)
@@ -99,6 +104,7 @@ async def _run_signal(item):
     state.accumulated_loss=0 if win else round(state.accumulated_loss+abs(profit),2)
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
+    state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":time.time(),"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
     if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
@@ -114,6 +120,7 @@ async def _worker():
         except asyncio.CancelledError: raise
         except Exception as e:
             state.status=f"ERRO DE EXECUÇÃO • {e}"
+            state.execution={"stage":"ERRO","error":str(e),"at":time.time()}
             await asyncio.sleep(1)
 
 def ensure_worker():
@@ -171,4 +178,5 @@ async def get_state():
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
+            "execution":state.execution,
             "history":state.history[:100]}
