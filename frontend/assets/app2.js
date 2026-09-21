@@ -14,6 +14,7 @@ function fmtDur(ms){const s=Math.floor(Math.max(0,ms)/1000);const h=Math.floor(s
 function gerarId(){ return `NXS-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`; }
 function comTimeout(promessa, ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),ms);promessa.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
 function payoutSim(){ return cfg().payout; }
+function setRecoveryLevel(level){const el=$('recoveryLevel');if(!el)return;el.value=String(Math.max(0,Math.min(2,Number(level)||0)));syncRecoveryLevel();salvar();renderTudo();}
 function syncRecoveryLevel(){const el=$('recoveryLevel');if(!el)return;const level=Math.max(0,Math.min(2,Number(el.value)||0));document.querySelectorAll('#recoverySegment [data-level]').forEach(b=>b.classList.toggle('active',Number(b.dataset.level)===level));}
 function setSignalTimeframe(value){const allowed=['M1','M5','AMBOS'];const tf=allowed.includes(value)?value:'AMBOS';$('signalTimeframe').value=tf;syncSignalTimeframe();salvar();renderTudo();}
 function syncSignalTimeframe(){const el=$('signalTimeframe');if(!el)return;const tf=['M1','M5','AMBOS'].includes(el.value)?el.value:'AMBOS';el.value=tf;document.querySelectorAll('#timeframeSegment [data-timeframe]').forEach(b=>b.classList.toggle('active',b.dataset.timeframe===tf));}
