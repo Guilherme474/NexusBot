@@ -1,0 +1,158 @@
+import asyncio, os, time, uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Literal, Optional
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
+INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
+
+class Signal(BaseModel):
+    pair: str
+    direction: Literal["CALL","PUT"]
+    time: str
+    expiry: Literal["M1","M5"]
+    market: Literal["MERCADO","OTC"] = "MERCADO"
+    operationType: str = "Binária"
+    signal_id: Optional[str] = None
+
+class BotConfig(BaseModel):
+    mode: Literal["demo","real"] = "demo"
+    market: Literal["MERCADO","OTC"] = "OTC"
+    timeframe: Literal["M1","M5","AMBOS"] = "M1"
+    entry_amount: float = Field(2, gt=0)
+    min_payout: float = Field(0, ge=0, le=100)
+    gale_level: int = Field(0, ge=0, le=2)
+    gale_multiplier: float = Field(2, ge=1)
+    loss_recovery_pct: float = Field(0, ge=0, le=100)
+    stop_win: float = Field(0, ge=0)
+    stop_loss: float = Field(0, ge=0)
+
+@dataclass
+class State:
+    enabled: bool=False
+    config: BotConfig=field(default_factory=BotConfig)
+    queue: list=field(default_factory=list)
+    history: list=field(default_factory=list)
+    seen: set=field(default_factory=set)
+    accumulated_loss: float=0.0
+    day_profit: float=0.0
+    status: str="AGUARDANDO SINAL DO NEXUS"
+    worker: Optional[asyncio.Task]=None
+
+state=State()
+_executor=None
+
+def bind_executor(executor):
+    global _executor
+    _executor=executor
+
+def _target(hhmm:str):
+    h,m=map(int,hhmm.split(":"))
+    now=datetime.now()
+    target=now.replace(hour=h,minute=m,second=0,microsecond=0)
+    if target < now-timedelta(hours=12): target += timedelta(days=1)
+    if target > now+timedelta(hours=12): target -= timedelta(days=1)
+    return target.timestamp()
+
+def _blocked(s:Signal):
+    c=state.config
+    if s.market != c.market: return f"mercado {s.market} fora da seleção"
+    if c.timeframe!="AMBOS" and s.expiry!=c.timeframe: return f"timeframe {s.expiry} fora da seleção"
+    if c.stop_win and state.day_profit>=c.stop_win: return "Stop Win atingido"
+    if c.stop_loss and state.day_profit<=-c.stop_loss: return "Stop Loss atingido"
+    return None
+
+def _entry_amount():
+    c=state.config
+    if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return round(c.entry_amount,2)
+    return round(c.entry_amount + state.accumulated_loss*(c.loss_recovery_pct/100),2)
+
+async def _run_signal(item):
+    s:Signal=item["signal"]; c=state.config
+    if not state.enabled: return
+    reason=_blocked(s)
+    if reason:
+        state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
+        return
+    if _executor is None: raise RuntimeError("Executor da corretora não configurado")
+    payout=await _executor.payout(s.pair,s.operationType)
+    if payout*100<c.min_payout:
+        state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
+        return
+    value=_entry_amount(); legs=[]; result=None
+    for level in range(c.gale_level+1):
+        state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
+        result=await _executor.order_and_result(
+            mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
+            expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType)
+        legs.append({"level":level,"amount":value,**result})
+        if result["win"]: break
+        value=round(value*c.gale_multiplier,2)
+    profit=round(sum(float(x.get("profit",0)) for x in legs),2)
+    win=bool(result and result["win"])
+    state.day_profit=round(state.day_profit+profit,2)
+    state.accumulated_loss=0 if win else round(state.accumulated_loss+abs(profit),2)
+    label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
+    state.status=label
+    state.history.insert(0,{"id":str(uuid.uuid4()),"ts":time.time(),"signal":s.model_dump(),
+                            "mode":c.mode,"result":label,"profit":profit,"legs":legs})
+    if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
+        state.enabled=False
+
+async def _worker():
+    while True:
+        try:
+            if state.enabled and state.queue and state.queue[0]["target"]<=time.time():
+                item=state.queue.pop(0)
+                await _run_signal(item)
+            await asyncio.sleep(.2)
+        except asyncio.CancelledError: raise
+        except Exception as e:
+            state.status=f"ERRO DE EXECUÇÃO • {e}"
+            await asyncio.sleep(1)
+
+def ensure_worker():
+    if state.worker is None or state.worker.done():
+        state.worker=asyncio.create_task(_worker())
+
+@router.post("/signal")
+async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=None)):
+    if INGEST_TOKEN and authorization != f"Bearer {INGEST_TOKEN}":
+        raise HTTPException(401,"Token de sinal inválido")
+    ensure_worker()
+    key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
+    if key in state.seen: return {"ok":True,"duplicate":True}
+    state.seen.add(key)
+    if not state.enabled: return {"ok":True,"queued":False,"reason":"bot inativo"}
+    reason=_blocked(s)
+    if reason: return {"ok":True,"queued":False,"reason":reason}
+    target=_target(s.time)
+    if target < time.time()-1.5: return {"ok":True,"queued":False,"reason":"horário já passou"}
+    state.queue.append({"signal":s,"target":target})
+    state.queue.sort(key=lambda x:x["target"])
+    state.status=f"SINAL RECEBIDO • ENTRADA ÀS {s.time}"
+    return {"ok":True,"queued":True}
+
+@router.put("/config")
+async def set_config(c:BotConfig):
+    state.config=c
+    return {"ok":True,"config":c}
+
+@router.post("/start")
+async def start():
+    if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
+    ensure_worker(); state.enabled=True; state.status="AGUARDANDO SINAL DO NEXUS"
+    return {"ok":True,"enabled":True}
+
+@router.post("/stop")
+async def stop():
+    state.enabled=False; state.queue.clear(); state.status="BOT DESATIVADO"
+    return {"ok":True,"enabled":False}
+
+@router.get("/state")
+async def get_state():
+    return {"enabled":state.enabled,"status":state.status,"config":state.config,
+            "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
+            "queue":len(state.queue),"history":state.history[:100]}
