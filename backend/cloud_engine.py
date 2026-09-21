@@ -7,7 +7,8 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
-INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")\nlog = logging.getLogger("nexus.execution")
+INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
+log = logging.getLogger("nexus.execution")
 
 class Signal(BaseModel):
     pair: str
@@ -81,20 +82,24 @@ async def _run_signal(item):
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
     if _executor is None: raise RuntimeError("Executor da corretora não configurado")
-    state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}\n    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
+    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     payout=await _executor.payout(s.pair,s.operationType)
-    state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}\n    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
+    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
         return
     value=_entry_amount(); legs=[]; result=None
     for level in range(c.gale_level+1):
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
-        state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}\n        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+        state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
+        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
         result=await _executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
             expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType)
-        state.execution={"stage":"ORDEM_RESULTADO","signal":s.model_dump(),"level":level,"amount":value,"result":result,"at":time.time()}\n        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+        state.execution={"stage":"ORDEM_RESULTADO","signal":s.model_dump(),"level":level,"amount":value,"result":result,"at":time.time()}
+        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
         legs.append({"level":level,"amount":value,**result})
         if result["win"]: break
         value=round(value*c.gale_multiplier,2)
@@ -104,7 +109,8 @@ async def _run_signal(item):
     state.accumulated_loss=0 if win else round(state.accumulated_loss+abs(profit),2)
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
-    state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}\n    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
+    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":time.time(),"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
     if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
@@ -120,7 +126,8 @@ async def _worker():
         except asyncio.CancelledError: raise
         except Exception as e:
             state.status=f"ERRO DE EXECUÇÃO • {e}"
-            state.execution={"stage":"ERRO","error":str(e),"at":time.time()}\n            log.exception("EXECUTION_ERROR %s", e)
+            state.execution={"stage":"ERRO","error":str(e),"at":time.time()}
+            log.exception("EXECUTION_ERROR %s", e)
             await asyncio.sleep(1)
 
 def ensure_worker():
@@ -133,7 +140,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         raise HTTPException(401,"Token de sinal inválido")
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
-    state.last_signal=s.model_dump()\n    log.warning("SIGNAL_RECEIVED %s", json.dumps(state.last_signal, ensure_ascii=False))
+    state.last_signal=s.model_dump()
+    log.warning("SIGNAL_RECEIVED %s", json.dumps(state.last_signal, ensure_ascii=False))
     if key in state.seen:
         state.last_signal_decision={"queued":False,"duplicate":True,"reason":"sinal duplicado","at":time.time()}
         return {"ok":True,**state.last_signal_decision}
