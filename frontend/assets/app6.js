@@ -54,7 +54,7 @@ async function toggleBotExecutor(){
     alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();
   }
 }
-function setMode(m){if(m===modo)return;if(autoRealArmado)desarmar('Troca de modo: bot automático desligado.');modo=m;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();renderTudo();}
+async function setMode(m){if(m===modo)return;const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();salvar();renderTudo();}
 function resetSession(){const m=modo,ct=contas[m];if(ct.trades.some(t=>t.status==='ABERTA')){alert('Há ordem aberta. Aguarde o resultado antes de zerar.');return;}if(m==='real'&&!confirm('Zerar o histórico REAL local? Isso não altera sua corretora e NÃO remove a trava do dia.'))return;if(m==='real'&&autoRealArmado)desarmar('Sessão zerada: religue o bot se quiser continuar.');contas[m]=novaConta(Math.max(0,num('initialBalance',0)));log('info',`Sessão ${m.toUpperCase()} zerada.`);salvar();renderTudo();}
 function setAba(a){abaAtual=a;renderTabs();}
 let menuAba='sessao';
