@@ -66,6 +66,9 @@ class Adapter:
         return {"broker":"IQ OPTION","connected":self.connected,"mode":self.mode,
                 "last_ok":self.last_ok or None,"last_error":self.last_error}
 
+    def _trace(self,stage:str,**details):
+        self.execution={"stage":stage,"ts":time.time(),**details}
+
     def _asset_code(self,asset:str):
         return str(asset or "").upper().replace("/","").replace(" ","")
 
