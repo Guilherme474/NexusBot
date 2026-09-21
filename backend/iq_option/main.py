@@ -40,6 +40,27 @@ class Adapter:
             except Exception as e:
                 self.connected=False; self.last_error=str(e); await asyncio.sleep(backoff); backoff=min(backoff*2,60)
 
+    async def ensure_connected(self,mode:Optional[str]=None):
+        desired=mode or self.mode
+        if desired=="real" and os.getenv("NEXUS_ENABLE_REAL","false").lower()!="true": raise RuntimeError("Modo REAL bloqueado no servidor")
+        async with self._lock:
+            ok=False
+            try: ok=bool(self.api and await asyncio.to_thread(self.api.check_connect))
+            except Exception: ok=False
+            if ok:
+                self.connected=True
+                if desired!=self.mode:
+                    await asyncio.to_thread(self.api.change_balance,"REAL" if desired=="real" else "PRACTICE")
+                    self.mode=desired
+                self.last_ok=time.time(); self.last_error=None
+                return self.status()
+            self.connected=False
+            if not self.email or not self.password: raise RuntimeError("Corretora desconectada e sem credenciais carregadas")
+            self.mode=desired
+            await asyncio.to_thread(self._connect_sync)
+            if not self._task or self._task.done(): self._task=asyncio.create_task(self._watchdog())
+            return self.status()
+
     def status(self):
         return {"broker":"IQ OPTION","connected":self.connected,"mode":self.mode,
                 "last_ok":self.last_ok or None,"last_error":self.last_error}
@@ -48,7 +69,7 @@ class Adapter:
         return str(asset or "").upper().replace("/","").replace(" ","")
 
     async def payout(self,asset:str,operation_type:str="Binária"):
-        if not self.connected or not self.api: raise RuntimeError("Corretora desconectada")
+        await self.ensure_connected(self.mode)
         asset=self._asset_code(asset)
         kind=str(operation_type).lower()
         if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
@@ -60,7 +81,7 @@ class Adapter:
         return max(0,float(item.get("turbo",item.get("binary",0)) or 0))
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
-        if not self.connected or not self.api: raise RuntimeError("Corretora desconectada")
+        await self.ensure_connected(mode)
         asset=self._asset_code(asset)
         if mode!=self.mode:
             await asyncio.to_thread(self.api.change_balance,"REAL" if mode=="real" else "PRACTICE")
