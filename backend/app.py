@@ -1,4 +1,6 @@
 from pathlib import Path
+import os, json
+from cryptography.fernet import Fernet, InvalidToken
 from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -9,6 +11,27 @@ from iq_option.main import adapter
 app=FastAPI(title="NEXUS BOT Cloud",version="11.6")
 app.include_router(cloud_router)
 bind_executor(adapter)
+
+CREDENTIALS_FILE=Path(os.getenv('NEXUS_CREDENTIALS_FILE','/tmp/nexus_broker_credentials.enc'))
+CREDENTIALS_KEY=os.getenv('NEXUS_CREDENTIALS_KEY','').encode()
+
+def _cipher():
+    if not CREDENTIALS_KEY: raise RuntimeError('Cofre de credenciais não configurado')
+    return Fernet(CREDENTIALS_KEY)
+
+def _save_credentials(broker,email,password):
+    CREDENTIALS_FILE.parent.mkdir(parents=True,exist_ok=True)
+    data={'broker':broker,'email':email,'password':password}
+    tmp=CREDENTIALS_FILE.with_suffix('.tmp')
+    tmp.write_bytes(_cipher().encrypt(json.dumps(data).encode()))
+    os.replace(tmp,CREDENTIALS_FILE)
+
+def _load_credentials(broker):
+    if not CREDENTIALS_FILE.exists(): return None
+    try:
+        data=json.loads(_cipher().decrypt(CREDENTIALS_FILE.read_bytes()).decode())
+        return data if data.get('broker')==broker else None
+    except (InvalidToken,ValueError,json.JSONDecodeError): return None
 
 class BrokerLogin(BaseModel):
     email: str
@@ -22,9 +45,25 @@ def health():
 @app.post("/api/broker/iqoption/connect")
 async def broker_connect(body:BrokerLogin):
     try:
-        return await adapter.connect(body.email,body.password,body.mode)
+        result=await adapter.connect(body.email,body.password,body.mode)
+        _save_credentials('IQ Option',body.email,body.password)
+        return result
     except Exception as e:
         raise HTTPException(503,str(e))
+
+@app.post("/api/broker/iqoption/reconnect")
+async def broker_reconnect(mode:Literal["demo","real"]="demo"):
+    saved=_load_credentials("IQ Option")
+    if not saved: raise HTTPException(404,"Credenciais da IQ Option ainda não foram salvas")
+    try:
+        return await adapter.connect(saved["email"],saved["password"],mode)
+    except Exception as e:
+        raise HTTPException(503,str(e))
+
+@app.get("/api/broker/iqoption/saved")
+def broker_saved():
+    saved=_load_credentials("IQ Option")
+    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
 
 @app.get("/api/broker/iqoption/status")
 def broker_status():
