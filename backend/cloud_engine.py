@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
 INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
+STATE_FILE = os.getenv("NEXUS_STATE_FILE", "/data/nexus_bot_state.json")
 log = logging.getLogger("nexus.execution")
 
 class Signal(BaseModel):
@@ -48,6 +49,28 @@ class State:
 
 state=State()
 _executor=None
+
+def _persist_config():
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
+        tmp=STATE_FILE+".tmp"
+        with open(tmp,"w",encoding="utf-8") as fh:
+            json.dump({"config":state.config.model_dump()},fh,ensure_ascii=False)
+        os.replace(tmp,STATE_FILE)
+    except Exception:
+        log.exception("CONFIG_PERSIST_ERROR")
+
+def _restore_config():
+    try:
+        if os.path.exists(STATE_FILE):
+            with open(STATE_FILE,"r",encoding="utf-8") as fh:
+                data=json.load(fh)
+            if data.get("config"):
+                state.config=BotConfig(**data["config"])
+    except Exception:
+        log.exception("CONFIG_RESTORE_ERROR")
+
+_restore_config()
 
 def bind_executor(executor):
     global _executor
@@ -144,35 +167,43 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
     log.warning("SIGNAL_RECEIVED %s", json.dumps(state.last_signal, ensure_ascii=False))
     if key in state.seen:
         state.last_signal_decision={"queued":False,"duplicate":True,"reason":"sinal duplicado","at":time.time()}
+        log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     state.seen.add(key)
     if not state.enabled:
         state.last_signal_decision={"queued":False,"reason":"bot inativo","at":time.time()}
+        log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     reason=_blocked(s)
     if reason:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         state.last_signal_decision={"queued":False,"reason":reason,"at":time.time()}
+        log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     target=_target(s.time)
     if target < time.time()-1.5:
         state.last_signal_decision={"queued":False,"reason":"horário já passou","at":time.time()}
+        log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     state.queue.append({"signal":s,"target":target})
     state.queue.sort(key=lambda x:x["target"])
     state.status=f"SINAL RECEBIDO • ENTRADA ÀS {s.time}"
     state.last_signal_decision={"queued":True,"reason":None,"target":target,"at":time.time()}
+    log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
     return {"ok":True,**state.last_signal_decision}
 
 @router.put("/config")
 async def set_config(c:BotConfig):
     state.config=c
+    _persist_config()
+    log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s amount=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_amount,c.min_payout)
     return {"ok":True,"config":c}
 
 @router.post("/start")
 async def start():
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     ensure_worker(); state.enabled=True; state.status="AGUARDANDO SINAL DO NEXUS"
+    log.warning("BOT_STARTED mode=%s market=%s timeframe=%s",state.config.mode,state.config.market,state.config.timeframe)
     return {"ok":True,"enabled":True}
 
 @router.post("/stop")
