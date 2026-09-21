@@ -62,17 +62,23 @@ class Adapter:
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         if not self.connected or not self.api: raise RuntimeError("Corretora desconectada")
         asset=self._asset_code(asset)
-        if mode!=self.mode: self.api.change_balance("REAL" if mode=="real" else "PRACTICE"); self.mode=mode
+        if mode!=self.mode:
+            await asyncio.to_thread(self.api.change_balance,"REAL" if mode=="real" else "PRACTICE")
+            self.mode=mode
         kind=str(operation_type).lower()
         if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
         if "digital" in kind:
             ok,oid=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
             if not ok: raise RuntimeError(str(oid))
             profit=await asyncio.to_thread(self.api.check_win_digital_v2,oid)
+            if isinstance(profit,(tuple,list)):
+                profit=profit[-1] if profit else 0
         else:
             ok,oid=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
             if not ok: raise RuntimeError(str(oid))
             profit=await asyncio.to_thread(self.api.check_win_v4,oid)
+            if isinstance(profit,(tuple,list)):
+                profit=profit[-1] if profit else 0
         profit=float(profit or 0)
         return {"order_id":oid,"win":profit>0,"profit":profit}
 
