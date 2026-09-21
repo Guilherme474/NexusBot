@@ -36,6 +36,33 @@ async function enviarConfigCloud(){
     stop_win:c.stopWin,stop_loss:c.stopLoss
   },timeout:7000});
 }
+async function salvarConfiguracoesCloud(){
+  const btn=$('saveConfigBtn');
+  try{
+    if(btn){btn.disabled=true;btn.textContent='SALVANDO...';}
+    salvar();
+    const r=await enviarConfigCloud();
+    if(r?.config){
+      const x=r.config;
+      if($('signalMarket'))$('signalMarket').value=x.market;
+      if($('signalTimeframe'))$('signalTimeframe').value=x.timeframe;
+      if($('entryAmount'))$('entryAmount').value=x.entry_amount;
+      if($('minPayout'))$('minPayout').value=x.min_payout;
+      if($('recoveryLevel'))$('recoveryLevel').value=x.gale_level;
+      if($('galeMultiplier'))$('galeMultiplier').value=x.gale_multiplier;
+      if($('lossRecoveryPct'))$('lossRecoveryPct').value=x.loss_recovery_pct;
+      if($('stopWin'))$('stopWin').value=x.stop_win;
+      if($('stopLoss'))$('stopLoss').value=x.stop_loss;
+      syncSignalMarket();syncSignalTimeframe();syncRecoveryLevel();salvar();renderTudo();
+    }
+    log('ok','Configurações salvas no NEXUS Cloud.');
+    if(btn)btn.textContent='CONFIGURAÇÕES SALVAS';
+    setTimeout(()=>{if(btn)btn.textContent='SALVAR CONFIGURAÇÕES';},1800);
+  }catch(e){
+    log('err',`Falha ao salvar configurações: ${e.message}`);
+    alert(`Não foi possível salvar as configurações: ${e.message}`);
+  }finally{if(btn)btn.disabled=false;}
+}
 async function toggleBotExecutor(){
   const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);
   const ligado=cloud?!!cloud.enabled:(modo==='real'?autoRealArmado:autoDemoAtivo);
