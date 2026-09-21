@@ -44,8 +44,12 @@ class Adapter:
         return {"broker":"IQ OPTION","connected":self.connected,"mode":self.mode,
                 "last_ok":self.last_ok or None,"last_error":self.last_error}
 
+    def _asset_code(self,asset:str):
+        return str(asset or "").upper().replace("/","").replace(" ","")
+
     async def payout(self,asset:str,operation_type:str="Binária"):
         if not self.connected or not self.api: raise RuntimeError("Corretora desconectada")
+        asset=self._asset_code(asset)
         kind=str(operation_type).lower()
         if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
         if "digital" in kind:
@@ -57,6 +61,7 @@ class Adapter:
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         if not self.connected or not self.api: raise RuntimeError("Corretora desconectada")
+        asset=self._asset_code(asset)
         if mode!=self.mode: self.api.change_balance("REAL" if mode=="real" else "PRACTICE"); self.mode=mode
         kind=str(operation_type).lower()
         if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
