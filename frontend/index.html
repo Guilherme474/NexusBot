@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
+  <link rel="stylesheet" href="/assets/style1.css">
+<link rel="stylesheet" href="/assets/style2.css">
+<link rel="stylesheet" href="/assets/style3.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="pS" x1="10" x2="45" y1="10" y2="55" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#CBD3DB"/><stop offset="1" stop-color="#657280"/></linearGradient><linearGradient id="pB" x1="25" x2="62" y1="25" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#27BAFF"/><stop offset=".55" stop-color="#087CFF"/><stop offset="1" stop-color="#2544D8"/></linearGradient></defs><path d="M13 56V21L28 12L48 25V37L28 24L24 27V56Z" fill="url(#pS)"/><path d="M24 37L44 50L51 46V19L59 25V54L44 63L24 50Z" fill="url(#pB)"/><path d="M24 27L28 24L44 35V46L24 33Z" fill="#0B1724"/></svg></div>
+        <div class="brand-copy"><div class="nx-eye">BINARY INTELLIGENCE</div><div class="nx-brand">NEXUS<span>•</span></div></div>
+      </div>
+      <div class="topbar-right">
+        <div class="connection"><span class="dot warn" id="connDot"></span><span id="connectionText">Conectando…</span></div>
+        <div class="broker-head" id="brokerHead" title="Corretora conectada">
+          <div class="broker-logo" id="brokerLogo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9l8-5 8 5v10M8 19v-6h8v6"/></svg></div>
+          <div class="broker-copy"><small>CORRETORA</small><b id="brokerName">SEM CONEXÃO</b></div>
+        </div>
+      </div>
+    </header>
+    <div class="home">
+    <div class="nx-scanner">
+      <div class="nx-scanner-head"><div class="nx-led"><i></i></div><div class="nx-scan-copy"><b>NEXUS BOT</b><span>Executor de sinais • NEXUS Binary</span></div><div class="nx-cloud">NEXUS BOT</div></div>
+      <section class="mode-switch" aria-label="Modo de operação">
+        <button class="mode-btn demo active" id="demoModeBtn" onclick="setMode('demo')">MODO DEMO</button>
+        <button class="mode-btn real" id="realModeBtn" onclick="setMode('real')">MODO REAL</button>
+      </section>
+    </div>
+    <div class="acct demo" id="acctBanner" hidden><span id="acctTitle"></span><small id="acctSub"></small></div>
+    <div id="storageNote" hidden></div>
+    <div class="signal-active-strip"><strong>NEXUS CLOUD</strong><span class="strip-bot"><i></i> CONECTADO</span></div>
+    <article class="card">
+          <div class="card-body">
+            <div class="signal">
+              <div class="signal-current-group">
+                <div class="card-title">SINAL ATUAL</div>
+                <div class="signal-top-group">
+                  <div class="signal-box"><div class="label">Par</div><div class="pair" id="pairValue">EUR/USD OTC</div></div>
+                  <div class="signal-box"><div class="label">Direção</div><div class="direction call" id="directionValue">CALL</div></div>
+                </div>
+              </div>
+              <div class="signal-box"><div class="label">Entrada</div><div class="time" id="timeValue">21:30</div></div>
+            </div>
+            <div class="signal-meta">
+              <span class="chip">Expiração: <b id="expiryValue">M1</b></span>
+              <span class="chip">Payout: <b id="payoutValue">88%</b></span>
+              <span class="chip">Valor: <b id="entryValueLabel">R$ 10,00</b></span>
+              <span class="chip" id="g1Chip">G1: <b>ATIVO</b></span>
+            </div>
+            <div class="verdict wait" id="verdict">AGUARDANDO SINAL DO NEXUS</div>
+            <section class="signal-source" aria-label="Fonte dos sinais">
+              <div class="signal-source-main">
+                <span class="source-led" aria-hidden="true"></span>
+                <div class="source-copy"><small>FONTE DOS SINAIS</small><strong>NEXUS BINARY</strong></div>
+                <span class="source-status">BOT ATIVO</span>
+              </div>
+              <div class="source-flow"><span>NEXUS</span><i>→</i><span>FILTROS</span><i>→</i><span id="sourceMode">DEMO</span></div>
+            </section>
+            <div class="action-row executor-actions">
+              <button class="btn btn-primary" id="botToggleBtn" type="button" onclick="toggleBotExecutor()">ATIVAR BOT</button>
+            </div>
+            <div class="notice demo-note" id="modeNotice"></div>
+          </div>
+        </article>
+    </div>
+  <nav class="nx-bottom">
+<button class="nx-nav active" id="navBot" type="button" onclick="navegarBot()"><span>⌂</span><b>Bot</b></button>
+<button class="nx-nav" id="navSessao" type="button" onclick="navegarAba('sessao')"><span>▥</span><b>Sessão</b></button>
+<button class="nx-nav" id="navAjustes" type="button" onclick="navegarAba('config')"><span>⚙</span><b>Ajustes</b></button>
+</nav></main>
+  <div class="drawer-backdrop" id="drawer">
+    <aside class="drawer" role="dialog" aria-label="Menu">
+      <div class="tabs nav-shadow-tabs" aria-hidden="true" style="display:none">
+        <button class="tab active" id="mtSessao">Sessão</button>
+        <button class="tab" id="mtRegistros">Registros</button>
+        <button class="tab" id="mtConfig">Config.</button>
+      </div>
+      <div class="drawer-body" id="drawerBody">
+        <div id="paneSessao"><article class="card session-card">
+  <div class="card-head"><div><div class="card-title">SESSÃO</div></div><button class="btn btn-ghost mini" style="margin:0" onclick="resetSession()">ZERAR SESSÃO</button></div>
+  <div class="card-body">
+    <div class="stats session-summary">
+      <div class="stat"><div class="k">Saldo</div><div class="v" id="balanceStat">R$ 1.000,00</div></div>
+      <div class="stat"><div class="k">Lucro</div><div class="v positive" id="resultStat">R$ 0,00</div><small id="resultPctStat">0,00%</small></div>
+      <div class="stat"><div class="k">Wins</div><div class="v" id="winsStat">0</div></div>
+      <div class="stat"><div class="k">Loss</div><div class="v" id="lossStat">0</div></div>
+    </div>
+    <div class="progress-wrap"><div class="progress-top"><span id="stopProgressText">Stop Win: R$ 100,00</span><span id="stopLossText">Stop Loss: R$ 70,00</span></div><div class="progress"><div id="sessionProgress"></div></div></div>
+    <div class="gale-stats">
+      <div class="stat"><div class="k">Direto</div><div class="v" id="directStat">0</div></div>
+      <div class="stat"><div class="k">G1</div><div class="v" id="g1Stat">0</div></div>
+      <div class="stat"><div class="k">G2</div><div class="v" id="g2Stat">0</div></div>
+    </div>
+    <section class="session-history">
+      <div class="section-line"><div class="card-title">HISTÓRICO</div><span class="status-pill real" id="historyCount">0 entradas</span></div>
+      <div id="tabBody"></div>
+      <button class="btn btn-ghost mini" style="margin-top:12px" onclick="exportarCSV()">EXPORTAR CSV</button>
+    </section>
+    <div id="spark" hidden></div><div id="kvBox" hidden></div>
+    <button id="tabHist" hidden></button><button id="tabEv" hidden></button><button id="tabPares" hidden></button>
+  </div>
+</article></div>
+<div id="paneConfig" style="display:none"><article class="card settings-card">
+  <div class="card-head"><div><div class="card-title">AJUSTES DO BOT</div></div></div>
+  <div class="card-body">
+    <div class="recovery-level timeframe-level" style="margin-bottom:12px">
+      <label>Mercado de operação</label>
+      <div class="recovery-segment" id="marketSegment">
+        <button type="button" data-market="MERCADO" onclick="setSignalMarket('MERCADO')">MERCADO</button>
+        <button type="button" data-market="OTC" onclick="setSignalMarket('OTC')">OTC</button>
+      </div>
+      <input id="signalMarket" type="hidden" value="OTC">
+    </div>
+    <div class="grid-2 settings-grid">
+      <div class="field"><label for="initialBalance">Saldo inicial</label><div class="money-wrap"><span>R$</span><input id="initialBalance" type="number" min="0" step="10" value="1000"></div></div>
+      <div class="field"><label for="entryAmount">Valor da entrada</label><div class="money-wrap"><span>R$</span><input id="entryAmount" type="number" min="1" step="1" value="10"></div></div>
+      <div class="field"><label for="payout">Payout base (%)</label><input id="payout" type="number" min="1" step="1" value="88"></div>
+      <div class="field"><label for="stopWin">Stop Win</label><div class="money-wrap"><span>R$</span><input id="stopWin" type="number" min="0" step="10" value="100"></div></div>
+      <div class="field"><label for="stopLoss">Stop Loss</label><div class="money-wrap"><span>R$</span><input id="stopLoss" type="number" min="0" step="10" value="70"></div></div>
+      <div class="field"><label for="minPayout">Payout mínimo (%)</label><input id="minPayout" type="number" min="0" step="1" value="80"></div>
+    </div>
+    <div class="grid-2 settings-grid" style="margin-top:12px">
+      <div class="field"><label for="galeMultiplier">Multiplicador no Gale</label><input id="galeMultiplier" type="number" min="1" step="0.1" value="2.2"></div>
+      <div class="field"><label for="lossRecoveryPct">Recuperação de perda (%)</label><input id="lossRecoveryPct" type="number" min="0" max="100" step="5" value="0"><small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0% desativa. A próxima entrada tenta recuperar esta parcela do prejuízo acumulado.</small></div>
+    </div>
+    <div class="recovery-level timeframe-level" style="margin-top:12px">
+      <label>Tempo de Expiração</label>
+      <div class="recovery-segment" id="timeframeSegment">
+        <button type="button" data-timeframe="M1" onclick="setSignalTimeframe('M1')">M1</button>
+        <button type="button" data-timeframe="M5" onclick="setSignalTimeframe('M5')">M5</button>
+        <button type="button" data-timeframe="AMBOS" onclick="setSignalTimeframe('AMBOS')">M1 + M5</button>
+      </div>
+      <input id="signalTimeframe" type="hidden" value="AMBOS">
+    </div>
+    <div class="recovery-level" style="margin-top:12px">
+      <label>Recuperações por entrada</label>
+      <div class="recovery-segment" id="recoverySegment">
+        <button type="button" data-level="0" onclick="setRecoveryLevel(0)">SEM GALE</button>
+        <button type="button" data-level="1" onclick="setRecoveryLevel(1)">G1</button>
+        <button type="button" data-level="2" onclick="setRecoveryLevel(2)">G2</button>
+      </div>
+      <input id="recoveryLevel" type="hidden" value="1">
+    </div>
+    <div class="switch-grid">
+      <div class="switch-row"><div class="switch-copy"><strong>Alertas sonoros</strong></div><label class="switch"><input id="soundOn" type="checkbox" checked><span class="slider"></span></label></div>
+    </div>
+    <div class="label" style="margin-top:16px">Corretora</div>
+    <div class="settings-grid broker-settings">
+      <div class="field"><label for="brokerSelect">Corretora</label><select id="brokerSelect"><option value="">Selecionar corretora</option><option value="IQ Option">IQ OPTION</option><option value="Exnova">EXNOVA</option><option value="Avalon">AVALON</option><option value="Shiver Broker">SHIVER BROKER</option><option value="Bullex">BULLEX</option><option value="Broker 10">BROKER 10</option></select></div>
+      <div class="field"><label for="brokerEmail">E-mail</label><input id="brokerEmail" type="email" inputmode="email" autocomplete="username" placeholder="E-mail da corretora"></div>
+      <div class="field"><label for="brokerPassword">Senha</label><input id="brokerPassword" type="password" autocomplete="current-password" placeholder="Senha da corretora"></div>
+    </div>
+  </div>
+</article></div>
+      </div>
+    </aside>
+  </div>
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal">
+      <div class="card-head">
+        <div><div class="card-title">CONFIRMAR ORDEM REAL</div></div>
+        <span class="status-pill wait">AGUARDANDO</span>
+      </div>
+      <div class="card-body">
+        <div class="order-summary">
+          <div class="order-item"><span>Par</span><strong id="modalPair">—</strong></div>
+          <div class="order-item"><span>Direção</span><strong id="modalDirection">—</strong></div>
+          <div class="order-item"><span>Valor</span><strong id="modalAmount">—</strong></div>
+          <div class="order-item"><span>Horário</span><strong id="modalTime">—</strong></div>
+          <div class="order-item"><span>Expiração</span><strong id="modalExpiry">—</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-danger" onclick="cancelRealOrder()">CANCELAR</button>
+          <button class="btn btn-success" onclick="confirmRealOrder()">CONFIRMAR ENTRADA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/assets/app1.js"></script>
+</body>
+</html>
