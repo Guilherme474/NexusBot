@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from cloud_engine import router as cloud_router, bind_executor
+from cloud_engine import router as cloud_router, bind_executor, state
 from iq_option.main import adapter
 
 app=FastAPI(title="NEXUS BOT Cloud",version="11.6")
@@ -40,6 +40,18 @@ class BrokerLogin(BaseModel):
     email: str
     password: str
     mode: Literal["demo","real"]="demo"
+
+@app.on_event("startup")
+async def restore_broker_session():
+    saved=_load_credentials("IQ Option")
+    if not saved: return
+    adapter.email=saved.get("email")
+    adapter.password=saved.get("password")
+    adapter.mode=state.config.mode
+    try:
+        await adapter.ensure_connected(state.config.mode)
+    except Exception as e:
+        adapter.last_error=str(e)
 
 @app.get("/health")
 def health():
