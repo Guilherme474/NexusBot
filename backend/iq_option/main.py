@@ -10,7 +10,8 @@ class Adapter:
     def __init__(self):
         self.api=None; self.email=None; self.password=None; self.mode="demo"
         self.connected=False; self.last_error=None; self.last_ok=0.0
-        self._task=None; self._lock=asyncio.Lock()\n        self.execution={"stage":"IDLE","ts":time.time()}
+        self._task=None; self._lock=asyncio.Lock()
+        self.execution={"stage":"IDLE","ts":time.time()}
 
     async def connect(self,email:str,password:str,mode:str="demo"):
         if IQ_Option is None: raise RuntimeError("iqoptionapi não instalada")
