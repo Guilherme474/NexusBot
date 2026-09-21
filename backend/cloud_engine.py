@@ -41,6 +41,8 @@ class State:
     day_profit: float=0.0
     status: str="AGUARDANDO SINAL DO NEXUS"
     worker: Optional[asyncio.Task]=None
+    last_signal: Optional[dict]=None
+    last_signal_decision: Optional[dict]=None
 
 state=State()
 _executor=None
@@ -124,17 +126,28 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         raise HTTPException(401,"Token de sinal inválido")
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
-    if key in state.seen: return {"ok":True,"duplicate":True}
+    state.last_signal=s.model_dump()
+    if key in state.seen:
+        state.last_signal_decision={"queued":False,"duplicate":True,"reason":"sinal duplicado","at":time.time()}
+        return {"ok":True,**state.last_signal_decision}
     state.seen.add(key)
-    if not state.enabled: return {"ok":True,"queued":False,"reason":"bot inativo"}
+    if not state.enabled:
+        state.last_signal_decision={"queued":False,"reason":"bot inativo","at":time.time()}
+        return {"ok":True,**state.last_signal_decision}
     reason=_blocked(s)
-    if reason: return {"ok":True,"queued":False,"reason":reason}
+    if reason:
+        state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
+        state.last_signal_decision={"queued":False,"reason":reason,"at":time.time()}
+        return {"ok":True,**state.last_signal_decision}
     target=_target(s.time)
-    if target < time.time()-1.5: return {"ok":True,"queued":False,"reason":"horário já passou"}
+    if target < time.time()-1.5:
+        state.last_signal_decision={"queued":False,"reason":"horário já passou","at":time.time()}
+        return {"ok":True,**state.last_signal_decision}
     state.queue.append({"signal":s,"target":target})
     state.queue.sort(key=lambda x:x["target"])
     state.status=f"SINAL RECEBIDO • ENTRADA ÀS {s.time}"
-    return {"ok":True,"queued":True}
+    state.last_signal_decision={"queued":True,"reason":None,"target":target,"at":time.time()}
+    return {"ok":True,**state.last_signal_decision}
 
 @router.put("/config")
 async def set_config(c:BotConfig):
@@ -156,4 +169,6 @@ async def stop():
 async def get_state():
     return {"enabled":state.enabled,"status":state.status,"config":state.config,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
-            "queue":len(state.queue),"history":state.history[:100]}
+            "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
+            "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
+            "history":state.history[:100]}
