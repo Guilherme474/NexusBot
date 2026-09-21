@@ -15,14 +15,15 @@ function desarmar(motivo,alerta=false){autoRealArmado=false;fila=[];avisoBot=mot
 async function syncCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
+    cloudStatus=s;
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     if(s?.last_signal){
       sinal=normalizarSinalNexus(s.last_signal);
       const d=s.last_signal_decision||{};
-      veredito=d.queued?{ok:true}:((d.reason&&d.reason!=='sinal duplicado')?{ok:false}:veredito);
+      veredito=d.queued?{ok:true}:((d.reason&&d.reason!=='sinal duplicado')?{ok:false,reason:d.reason}:veredito);
     }
-    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false};
+    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:s?.last_signal_decision?.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
     renderTudo();
     return s;
   }catch(e){return null;}
