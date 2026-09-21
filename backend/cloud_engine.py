@@ -1,6 +1,7 @@
 import asyncio, os, time, uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Literal, Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -50,11 +51,11 @@ def bind_executor(executor):
 
 def _target(hhmm:str):
     h,m=map(int,hhmm.split(":"))
-    now=datetime.now()
+    now=datetime.now(ZoneInfo("America/Sao_Paulo"))
     target=now.replace(hour=h,minute=m,second=0,microsecond=0)
     if target < now-timedelta(hours=12): target += timedelta(days=1)
     if target > now+timedelta(hours=12): target -= timedelta(days=1)
-    return target.timestamp()
+    return target.timestamp()-1.0
 
 def _blocked(s:Signal):
     c=state.config
