@@ -12,7 +12,48 @@ function conferido(id){const t=contas.real.trades.find(x=>x.id===id);if(!t)retur
 function toggleAutoReal(el){if(el&&!el.checked){desarmar('Bot automático desligado.');return;}if(modo!=='real'){if(el)el.checked=false;alert('Mude para o MODO REAL para ligar o bot automático.');return;}const g=verificarGates('real',{manual:true});if(g&&g.fatal){if(el)el.checked=false;alert(g.motivo);return;}armar();}
 function armar(){autoRealArmado=true;avisoBot='';fila=[];const c=cfg();log('ok',`Bot automático LIGADO: entrada ${brl(c.entryAmount)}, Stop Win ${brl(c.stopWin)}, Stop Loss ${brl(c.stopLoss)}.`);bip('ok');renderTudo();}
 function desarmar(motivo,alerta=false){autoRealArmado=false;fila=[];avisoBot=motivo||'';if(motivo)log(alerta?'err':'info',motivo);if(alerta)bip('alerta');renderTudo();}
-async function toggleBotExecutor(){const ligado=modo==='real'?autoRealArmado:autoDemoAtivo;if(ligado){if(modo==='real')desarmar('Bot desligado manualmente.');else{autoDemoAtivo=false;fila=[];log('info','Bot DEMO desligado manualmente.');renderTudo();}return;}try{await garantirSessaoCorretora(modo);if(modo==='real')armar();else{autoDemoAtivo=true;fila=[];log('ok','Bot DEMO LIGADO • IQ Option PRACTICE.');bip('ok');renderTudo();}}catch(e){log('err',`Não foi possível ativar o BOT: ${e.message}`);alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();}}
+async function syncCloudBotState(){
+  try{
+    const s=await adapterFetch('/api/state',{timeout:5000});
+    if(s?.config?.mode==='real')autoRealArmado=!!s.enabled;
+    else autoDemoAtivo=!!s.enabled;
+    if(s?.status)veredito=s.status.startsWith('SINAL BLOQUEADO')?{ok:false}:{ok:true};
+    renderTudo();
+    return s;
+  }catch(e){return null;}
+}
+async function enviarConfigCloud(){
+  const c=cfg();
+  return adapterFetch('/api/config',{method:'PUT',body:{
+    mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,
+    entry_amount:c.entryAmount,min_payout:c.minPayout,gale_level:c.recoveryLevel,
+    gale_multiplier:c.galeMultiplier,loss_recovery_pct:c.lossRecoveryPct,
+    stop_win:c.stopWin,stop_loss:c.stopLoss
+  },timeout:7000});
+}
+async function toggleBotExecutor(){
+  const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);
+  const ligado=cloud?!!cloud.enabled:(modo==='real'?autoRealArmado:autoDemoAtivo);
+  if(ligado){
+    await adapterFetch('/api/stop',{method:'POST',timeout:7000});
+    autoRealArmado=false;autoDemoAtivo=false;fila=[];
+    log('info','BOT desligado manualmente no NEXUS Cloud.');
+    renderTudo();return;
+  }
+  try{
+    await garantirSessaoCorretora(modo);
+    await enviarConfigCloud();
+    const r=await adapterFetch('/api/start',{method:'POST',timeout:7000});
+    autoRealArmado=modo==='real'&&!!r.enabled;
+    autoDemoAtivo=modo==='demo'&&!!r.enabled;
+    fila=[];
+    log('ok',`BOT ${modo.toUpperCase()} LIGADO NO NEXUS CLOUD.`);
+    bip('ok');renderTudo();
+  }catch(e){
+    log('err',`Não foi possível ativar o BOT: ${e.message}`);
+    alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();
+  }
+}
 function setMode(m){if(m===modo)return;if(autoRealArmado)desarmar('Troca de modo: bot automático desligado.');modo=m;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();renderTudo();}
 function resetSession(){const m=modo,ct=contas[m];if(ct.trades.some(t=>t.status==='ABERTA')){alert('Há ordem aberta. Aguarde o resultado antes de zerar.');return;}if(m==='real'&&!confirm('Zerar o histórico REAL local? Isso não altera sua corretora e NÃO remove a trava do dia.'))return;if(m==='real'&&autoRealArmado)desarmar('Sessão zerada: religue o bot se quiser continuar.');contas[m]=novaConta(Math.max(0,num('initialBalance',0)));log('info',`Sessão ${m.toUpperCase()} zerada.`);salvar();renderTudo();}
 function setAba(a){abaAtual=a;renderTabs();}
