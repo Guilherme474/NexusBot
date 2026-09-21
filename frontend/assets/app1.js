@@ -30,4 +30,5 @@ const contas = {demo: novaConta(1000), real: novaConta(1000)};
 const conta = () => contas[modo];
 let sinal = {pair:'EUR/USD OTC', direction:'CALL', time:'21:30', expiry:'M1'};
 let veredito = null;
+let cloudStatus = null;
 const conn = {ok:true, lat:0, falhas:0, ts:0};
