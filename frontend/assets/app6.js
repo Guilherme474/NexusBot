@@ -116,9 +116,11 @@ async function toggleBotExecutor(){
   }
 }
 async function setMode(m){if(m===modo)return;const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();salvar();renderTudo();}
-async function resetSession(){
+function closeResetSessionModal(){const m=$('resetSessionModal');if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true');}}
+function resetSession(){if(modo!=='demo')return;const m=$('resetSessionModal');if(m){m.classList.add('open');m.setAttribute('aria-hidden','false');}}
+async function confirmResetSession(){
   if(modo!=='demo')return;
-  if(!confirm('Zerar a sessão DEMO atual?\n\nAs operações desta sessão de teste serão apagadas e não serão salvas no histórico.'))return;
+  closeResetSessionModal();
   try{
     await adapterFetch('/api/session/reset-demo',{method:'POST',timeout:7000});
     contas.demo=novaConta(Math.max(0,num('initialBalance',0)));
