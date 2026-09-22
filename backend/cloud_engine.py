@@ -173,8 +173,11 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         raise HTTPException(401,"Token de sinal inválido")
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
+    log.warning("SIGNAL_RECEIVED %s", json.dumps(s.model_dump(), ensure_ascii=False))
+    if s.market != state.config.market:
+        log.info("SIGNAL_IGNORED market=%s selected=%s", s.market, state.config.market)
+        return {"ok":True,"queued":False,"ignored":True}
     state.last_signal=s.model_dump()
-    log.warning("SIGNAL_RECEIVED %s", json.dumps(state.last_signal, ensure_ascii=False))
     if key in state.seen:
         state.last_signal_decision={"queued":False,"duplicate":True,"reason":"sinal duplicado","at":time.time()}
         log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
