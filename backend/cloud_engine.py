@@ -55,7 +55,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump()},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -67,6 +67,10 @@ def _restore_config():
                 data=json.load(fh)
             if data.get("config"):
                 state.config=BotConfig(**data["config"])
+            if isinstance(data.get("history"),list):
+                state.history=data["history"][:1000]
+            state.day_profit=float(data.get("day_profit",0) or 0)
+            state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
     except Exception:
         log.exception("CONFIG_RESTORE_ERROR")
 
@@ -136,6 +140,7 @@ async def _run_signal(item):
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":time.time(),"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
+    _persist_config()
     if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
         state.enabled=False
 
