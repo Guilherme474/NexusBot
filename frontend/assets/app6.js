@@ -19,13 +19,17 @@ async function syncCloudBotState(){
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     const d=s?.last_signal_decision||{};
-    if(s?.last_signal&&d.queued){
+    const aguardando=!!s?.enabled&&s?.status==='AGUARDANDO SINAL DO NEXUS'&&Number(s?.queue||0)===0;
+    if(aguardando){
+      sinal={pair:'---',direction:'---',time:'--:--',expiry:'---',operationType:'Binária'};
+      veredito=null;
+    }else if(s?.last_signal&&d.queued){
       sinal=normalizarSinalNexus(s.last_signal);
       veredito={ok:true};
     }else if(d.reason&&d.reason!=='sinal duplicado'){
       veredito={ok:false,reason:d.reason};
     }
-    if(s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:d.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
+    if(!aguardando&&s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:d.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
     const cloudTrades=Array.isArray(s?.history)?s.history:[];
     const ct=contas[s?.config?.mode==='real'?'real':'demo'];
     if(ct&&cloudTrades.length){
