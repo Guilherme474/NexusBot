@@ -6,7 +6,7 @@
 //  4) Segurança (limites)      8) Inicialização
 // =====================================================================
 // ---------- 1) Constantes e estado ----------
-const CAMPOS_VAL = ['brokerSelect','brokerEmail','signalMarket','signalTimeframe','initialBalance','entryAmount','galeMultiplier','recoveryLevel','lossRecoveryPct','payout','stopWin','stopLoss','minPayout','postLossMode'];
+const CAMPOS_VAL = ['brokerSelect','brokerEmail','signalMarket','signalTimeframe','initialBalance','entryAmount','galeMultiplier','recoveryLevel','lossRecoveryPct','payout','stopWin','stopLoss','minPayout','postLossMode','maxRecoveryCycles'];
 const CAMPOS_CHK = ['soundOn'];
 const STORE_KEY = 'nexus_bot_v2';
 let modo = 'demo';
