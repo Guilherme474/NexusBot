@@ -51,7 +51,7 @@ async function enviarConfigCloud(){
     mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,
     entry_amount:c.entryAmount,min_payout:c.minPayout,gale_level:c.recoveryLevel,
     gale_multiplier:c.galeMultiplier,loss_recovery_pct:c.lossRecoveryPct,
-    stop_win:c.stopWin,stop_loss:c.stopLoss
+    stop_win:c.stopWin,stop_loss:c.stopLoss,post_loss_mode:c.postLossMode
   },timeout:7000});
 }
 async function salvarConfiguracoesCloud(){
@@ -71,6 +71,7 @@ async function salvarConfiguracoesCloud(){
       if($('lossRecoveryPct'))$('lossRecoveryPct').value=x.loss_recovery_pct;
       if($('stopWin'))$('stopWin').value=x.stop_win;
       if($('stopLoss'))$('stopLoss').value=x.stop_loss;
+      if($('postLossMode'))$('postLossMode').value=x.post_loss_mode||'OFF';
       syncSignalMarket();syncSignalTimeframe();syncRecoveryLevel();salvar();renderTudo();
     }
     log('ok','Configurações salvas no NEXUS Cloud.');
