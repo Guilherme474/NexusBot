@@ -51,7 +51,7 @@ async function enviarConfigCloud(){
     mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,
     entry_amount:c.entryAmount,min_payout:c.minPayout,gale_level:c.recoveryLevel,
     gale_multiplier:c.galeMultiplier,loss_recovery_pct:c.lossRecoveryPct,
-    stop_win:c.stopWin,stop_loss:c.stopLoss,post_loss_mode:c.postLossMode
+    stop_win:c.stopWin,stop_loss:c.stopLoss,post_loss_mode:c.postLossMode,max_recovery_cycles:c.maxRecoveryCycles
   },timeout:7000});
 }
 async function salvarConfiguracoesCloud(){
@@ -72,6 +72,7 @@ async function salvarConfiguracoesCloud(){
       if($('stopWin'))$('stopWin').value=x.stop_win;
       if($('stopLoss'))$('stopLoss').value=x.stop_loss;
       if($('postLossMode'))$('postLossMode').value=x.post_loss_mode||'OFF';
+      if($('maxRecoveryCycles'))$('maxRecoveryCycles').value=String(x.max_recovery_cycles||0);
       syncSignalMarket();syncSignalTimeframe();syncRecoveryLevel();salvar();renderTudo();
     }
     log('ok','Configurações salvas no NEXUS Cloud.');
@@ -93,8 +94,9 @@ async function toggleBotExecutor(){
   }
   try{
     let action='auto';
-    if(modo==='real'&&cloud?.session_status==='PAUSED'&&Array.isArray(cloud.history)&&cloud.history.length){
-      action=confirm('Existe uma sessão REAL em andamento.\n\nDeseja continuar essa sessão e manter o resultado acumulado e a recuperação de prejuízo?')?'continue':'new';
+    if(modo==='real'&&['PAUSED','RECOVERY_LIMIT'].includes(cloud?.session_status)&&Array.isArray(cloud.history)&&cloud.history.length){
+      const prefix=cloud.session_status==='RECOVERY_LIMIT'?'O limite de ciclos de recuperação foi atingido.':'Existe uma sessão REAL em andamento.';
+      action=confirm(prefix+'\n\nDeseja continuar essa sessão e manter o resultado acumulado e a recuperação de prejuízo?')?'continue':'new';
     }else if(modo==='real'&&['STOP_WIN','STOP_LOSS'].includes(cloud?.session_status)){
       const ok=confirm('A sessão anterior atingiu '+(cloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS')+'.\n\nMercado exige calma e controle emocional.\n\nDeseja realmente iniciar uma nova sessão?');
       if(!ok)return;
