@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
-  <link rel="stylesheet" href="/assets/style1.css?v=20260922.1200">
-<link rel="stylesheet" href="/assets/style2.css?v=20260922.1200">
-<link rel="stylesheet" href="/assets/style3.css?v=20260922.1200">
+  <link rel="stylesheet" href="/assets/style1.css?v=20260922.1215">
+<link rel="stylesheet" href="/assets/style2.css?v=20260922.1215">
+<link rel="stylesheet" href="/assets/style3.css?v=20260922.1215">
 </head>
 <body>
   <main class="app">
@@ -172,7 +172,7 @@
       <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">Define quantos wins seguidos o BOT deve aguardar após um Loss. E voltar a operar</small>
       <details id="postLossAdvancedInfo" style="margin-top:8px">
         <summary style="font-size:9px">Como funciona o Avançado</summary>
-        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">O modo Avançado aumenta a proteção conforme novos LOSS aparecem: após o primeiro LOSS, o BOT aguarda 1 WIN do NEXUS antes de voltar a operar. Se ocorrer outro LOSS, passa a aguardar 2 WINS; no próximo, 3 WINS. O nível máximo é 3 WINS.</small>
+        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">O modo Avançado aumenta a proteção conforme os LOSS das operações executadas pelo BOT: após o primeiro LOSS, aguarda 1 WIN seguido do NEXUS antes de voltar a operar. Se a operação seguinte do BOT der LOSS, passa a aguardar 2 WINS seguidos; se voltar e der outro LOSS, aguarda 3 WINS seguidos. Se o BOT voltar a operar e der WIN, o nível retorna para 1 no próximo LOSS. Se ocorrer novo LOSS após o nível 3, o ciclo também retorna para 1. O nível máximo é 3 WINS.</small>
       </details>
     </div>
     <div class="switch-grid">
@@ -211,13 +211,13 @@
       </div>
     </div>
   </div>
-  <script src="/assets/app1.js?v=20260922.1200"></script>
-<script src="/assets/app2.js?v=20260922.1200"></script>
-<script src="/assets/app3.js?v=20260922.1200"></script>
-<script src="/assets/app4.js?v=20260922.1200"></script>
-<script src="/assets/app5.js?v=20260922.1200"></script>
-<script src="/assets/app6.js?v=20260922.1200"></script>
-<script src="/assets/app7.js?v=20260922.1200"></script>
-<script src="/assets/app8.js?v=20260922.1200"></script>
+  <script src="/assets/app1.js?v=20260922.1215"></script>
+<script src="/assets/app2.js?v=20260922.1215"></script>
+<script src="/assets/app3.js?v=20260922.1215"></script>
+<script src="/assets/app4.js?v=20260922.1215"></script>
+<script src="/assets/app5.js?v=20260922.1215"></script>
+<script src="/assets/app6.js?v=20260922.1215"></script>
+<script src="/assets/app7.js?v=20260922.1215"></script>
+<script src="/assets/app8.js?v=20260922.1215"></script>
 </body>
 </html>
