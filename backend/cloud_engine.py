@@ -32,7 +32,7 @@ class BotConfig(BaseModel):
     stop_win: float = Field(0, ge=0)
     stop_loss: float = Field(0, ge=0)
     post_loss_mode: Literal["OFF","W1","W2","W3","ADVANCED"] = "OFF"
-    max_recovery_cycles: int = Field(0, ge=0, le=10)
+    max_recovery_cycles: int = Field(0, ge=0, le=5)
 
 @dataclass
 class State:
