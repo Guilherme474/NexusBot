@@ -19,32 +19,25 @@ async function syncCloudBotState(){
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     const d=s?.last_signal_decision||{};
-    const aguardando=!!s?.enabled&&s?.status==='AGUARDANDO SINAL DO NEXUS'&&Number(s?.queue||0)===0;
-    if(aguardando){
+    const temSinal=!!s?.last_signal&&!!d?.at;
+    if(temSinal){
+      sinal=normalizarSinalNexus(s.last_signal);
+      veredito=d.queued?{ok:true}:(d.reason&&d.reason!=='sinal duplicado'?{ok:false,reason:d.reason}:null);
+    }else{
       sinal={pair:'---',direction:'---',time:'--:--',expiry:'---',operationType:'Binária'};
       veredito=null;
-    }else if(s?.last_signal&&d.queued){
-      sinal=normalizarSinalNexus(s.last_signal);
-      veredito={ok:true};
-    }else if(d.reason&&d.reason!=='sinal duplicado'){
-      veredito={ok:false,reason:d.reason};
     }
-    if(!aguardando&&s?.status?.startsWith('SINAL BLOQUEADO'))veredito={ok:false,reason:d.reason||s.status.replace(/^SINAL BLOQUEADO PELAS REGRAS\s*•?\s*/,'')};
     const cloudTrades=Array.isArray(s?.history)?s.history:[];
     const ct=contas[s?.config?.mode==='real'?'real':'demo'];
-    if(ct&&cloudTrades.length){
+    if(ct){
       ct.trades=cloudTrades.map(h=>{
-        const sig=h.signal||{}, legs=Array.isArray(h.legs)?h.legs:[];
-        const galeLevel=Math.max(0,legs.length-1);
-        return {
-          id:h.id||gerarId(),ts:(Number(h.ts)||agora()*0.001)*1000,conta:h.mode||s.config.mode,origem:'NEXUS',
+        const sig=h.signal||{},legs=Array.isArray(h.legs)?h.legs:[],galeLevel=Math.max(0,legs.length-1);
+        return {id:h.id||gerarId(),ts:(Number(h.ts)||agora()*.001)*1000,conta:h.mode||s.config.mode,origem:'NEXUS',
           pair:sig.pair||'—',direction:sig.direction||'—',time:sig.time||'—',expiry:sig.expiry||'M1',
           operationType:sig.operationType||'Binária',amount:Number(legs[0]?.amount||0),
           g1:galeLevel>=1,g1Amount:galeLevel>=1?Number(legs[1]?.amount||0):0,
           g2:galeLevel>=2,g2Amount:galeLevel>=2?Number(legs[2]?.amount||0):0,
-          galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':'LOSS',
-          profit:Number(h.profit||0),legs
-        };
+          galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':'LOSS',profit:Number(h.profit||0),legs};
       });
     }
     renderTudo();
