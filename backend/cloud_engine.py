@@ -5,11 +5,14 @@ from zoneinfo import ZoneInfo
 from typing import Literal, Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
+from pywebpush import webpush, WebPushException
 
 router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
 INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
 STATE_FILE = os.getenv("NEXUS_STATE_FILE", "/data/nexus_bot_state.json")
 log = logging.getLogger("nexus.execution")
+VAPID_PRIVATE_KEY=os.getenv("NEXUS_VAPID_PRIVATE_KEY","")
+VAPID_SUBJECT=os.getenv("NEXUS_VAPID_SUBJECT","mailto:nexus@localhost")
 
 class Signal(BaseModel):
     pair: str
@@ -61,6 +64,7 @@ class State:
     nexus_results_seen: set=field(default_factory=set)
     recovery_cycles: int=0
     broker_balance: Optional[float]=None
+    push_subscriptions: list=field(default_factory=list)
 
 state=State()
 _executor=None
@@ -70,7 +74,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"broker_balance":state.broker_balance},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -86,6 +90,7 @@ def _restore_config():
                 state.history=data["history"][:1000]
             state.day_profit=float(data.get("day_profit",0) or 0)
             state.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
+            state.push_subscriptions=list(data.get("push_subscriptions") or [])
             state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
                 state.sessions=data["sessions"][:500]
@@ -181,6 +186,36 @@ def _post_loss_status():
     remaining=max(0,state.post_loss_required-state.post_loss_wins)
     return f"AGUARDANDO {remaining} WIN{'S' if remaining!=1 else ''} DO NEXUS PÓS LOSS"
 
+class PushSubscription(BaseModel):
+    endpoint: str
+    keys: dict
+
+@router.post("/push/subscribe")
+async def push_subscribe(body:PushSubscription):
+    sub=body.model_dump()
+    state.push_subscriptions=[x for x in state.push_subscriptions if x.get("endpoint")!=sub["endpoint"]]
+    state.push_subscriptions.append(sub)
+    state.push_subscriptions=state.push_subscriptions[-20:]
+    _persist_config()
+    return {"ok":True}
+
+async def _push_stop(kind):
+    if not VAPID_PRIVATE_KEY or not state.push_subscriptions: return
+    body="Stop Win atingido. O BOT foi desativado." if kind=="STOP_WIN" else "Stop Loss atingido. O BOT foi desativado."
+    payload=json.dumps({"title":"NEXUS BOT","body":body,"tag":"nexus-bot-stop"})
+    valid=[]
+    for sub in list(state.push_subscriptions):
+        try:
+            await asyncio.to_thread(webpush,subscription_info=sub,data=payload,vapid_private_key=VAPID_PRIVATE_KEY,vapid_claims={"sub":VAPID_SUBJECT})
+            valid.append(sub)
+        except WebPushException as exc:
+            if getattr(exc.response,"status_code",None) not in (404,410): valid.append(sub)
+            log.warning("PUSH_SEND_FAILED %s",exc)
+        except Exception as exc:
+            valid.append(sub); log.warning("PUSH_SEND_FAILED %s",exc)
+    if len(valid)!=len(state.push_subscriptions):
+        state.push_subscriptions=valid; _persist_config()
+
 async def _entry_amount():
     c=state.config
     base=c.entry_amount
@@ -266,11 +301,13 @@ async def _run_signal(item):
         state.session_status="STOP_WIN"
         if c.mode=="real": _archive_current_session("STOP_WIN")
         _persist_config()
+        await _push_stop("STOP_WIN")
     elif c.stop_loss and state.day_profit<=-c.stop_loss:
         state.enabled=False
         state.session_status="STOP_LOSS"
         if c.mode=="real": _archive_current_session("STOP_LOSS")
         _persist_config()
+        await _push_stop("STOP_LOSS")
 
 async def _worker():
     while True:
