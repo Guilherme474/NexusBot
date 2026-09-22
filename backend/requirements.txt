@@ -4,3 +4,4 @@ pydantic==2.10.4
 git+https://github.com/iqoptionapi/iqoptionapi.git
 
 cryptography==44.0.0
+pywebpush==2.0.3
