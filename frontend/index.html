@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
-  <link rel="stylesheet" href="/assets/style1.css?v=20260922.1152">
-<link rel="stylesheet" href="/assets/style2.css?v=20260922.1152">
-<link rel="stylesheet" href="/assets/style3.css?v=20260922.1152">
+  <link rel="stylesheet" href="/assets/style1.css?v=20260922.1200">
+<link rel="stylesheet" href="/assets/style2.css?v=20260922.1200">
+<link rel="stylesheet" href="/assets/style3.css?v=20260922.1200">
 </head>
 <body>
   <main class="app">
@@ -155,14 +155,9 @@
         <button type="button" data-cycles="3" onclick="setMaxRecoveryCycles(3)">3</button>
         <button type="button" data-cycles="4" onclick="setMaxRecoveryCycles(4)">4</button>
         <button type="button" data-cycles="5" onclick="setMaxRecoveryCycles(5)">5</button>
-        <button type="button" data-cycles="6" onclick="setMaxRecoveryCycles(6)">6</button>
-        <button type="button" data-cycles="7" onclick="setMaxRecoveryCycles(7)">7</button>
-        <button type="button" data-cycles="8" onclick="setMaxRecoveryCycles(8)">8</button>
-        <button type="button" data-cycles="9" onclick="setMaxRecoveryCycles(9)">9</button>
-        <button type="button" data-cycles="10" onclick="setMaxRecoveryCycles(10)">10</button>
       </div>
       <input id="maxRecoveryCycles" type="hidden" value="0">
-      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0 = sem limites. De 1 a 10 define o máximo de ciclos antes do BOT parar.</small>
+      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0 = sem limites. De 1 a 5 define o máximo de ciclos antes do BOT parar.</small>
     </div>
     <div class="recovery-level" style="margin-top:12px">
       <label>Pós Loss</label>
@@ -174,10 +169,10 @@
         <button type="button" data-postloss="ADVANCED" onclick="setPostLossMode('ADVANCED')">AVANÇADO</button>
       </div>
       <input id="postLossMode" type="hidden" value="OFF">
-      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">Define quantos resultados WIN do NEXUS o BOT deve observar após um LOSS antes de voltar a operar.</small>
+      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">Define quantos wins seguidos o BOT deve aguardar após um Loss. E voltar a operar</small>
       <details id="postLossAdvancedInfo" style="margin-top:8px">
-        <summary>Como funciona o Avançado</summary>
-        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">O modo Avançado aumenta a proteção conforme novos LOSS aparecem: após o primeiro LOSS, o BOT aguarda 1 WIN do NEXUS antes de voltar a operar. Se ocorrer outro LOSS, passa a aguardar 2 WINS; no próximo, 3 WINS. O nível máximo é 3 WINS. WIN direto, WIN G1 e WIN G2 contam igualmente como 1 WIN observado.</small>
+        <summary style="font-size:9px">Como funciona o Avançado</summary>
+        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">O modo Avançado aumenta a proteção conforme novos LOSS aparecem: após o primeiro LOSS, o BOT aguarda 1 WIN do NEXUS antes de voltar a operar. Se ocorrer outro LOSS, passa a aguardar 2 WINS; no próximo, 3 WINS. O nível máximo é 3 WINS.</small>
       </details>
     </div>
     <div class="switch-grid">
@@ -216,13 +211,13 @@
       </div>
     </div>
   </div>
-  <script src="/assets/app1.js?v=20260922.1152"></script>
-<script src="/assets/app2.js?v=20260922.1152"></script>
-<script src="/assets/app3.js?v=20260922.1152"></script>
-<script src="/assets/app4.js?v=20260922.1152"></script>
-<script src="/assets/app5.js?v=20260922.1152"></script>
-<script src="/assets/app6.js?v=20260922.1152"></script>
-<script src="/assets/app7.js?v=20260922.1152"></script>
-<script src="/assets/app8.js?v=20260922.1152"></script>
+  <script src="/assets/app1.js?v=20260922.1200"></script>
+<script src="/assets/app2.js?v=20260922.1200"></script>
+<script src="/assets/app3.js?v=20260922.1200"></script>
+<script src="/assets/app4.js?v=20260922.1200"></script>
+<script src="/assets/app5.js?v=20260922.1200"></script>
+<script src="/assets/app6.js?v=20260922.1200"></script>
+<script src="/assets/app7.js?v=20260922.1200"></script>
+<script src="/assets/app8.js?v=20260922.1200"></script>
 </body>
 </html>
