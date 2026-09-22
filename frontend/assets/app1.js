@@ -31,4 +31,5 @@ const conta = () => contas[modo];
 let sinal = {pair:'EUR/USD OTC', direction:'CALL', time:'21:30', expiry:'M1'};
 let veredito = null;
 let cloudStatus = null;
+let cloudSessions = [];
 const conn = {ok:true, lat:0, falhas:0, ts:0};
