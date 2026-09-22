@@ -6,12 +6,14 @@ function renderVeredito(){const v=$('verdict'),ce=cloudStatus?.execution,st=Stri
 function renderSessao(){const resetBtn=document.getElementById('resetSessionBtn');if(resetBtn)resetBtn.style.display=modo==='demo'?'':'none';const c=cfg(),st=stats(conta()),initial=Math.max(.01,conta().initial||num('initialBalance',1000));$('balanceStat').textContent=brl(st.balance);const r=$('resultStat');r.textContent=`${st.result>0?'+':''}${brl(st.result)}`;r.className=`v ${st.result>=0?'positive':'negative'}`;$('resultPctStat').textContent=`${st.result>0?'+':''}${(st.result/initial*100).toFixed(2).replace('.',',')}%`;$('winsStat').textContent=st.wins;$('lossStat').textContent=st.losses;$('stopProgressText').textContent=`Stop Win: ${brl(c.stopWin)}`;$('stopLossText').textContent=`Stop Loss: ${brl(c.stopLoss)}`;const base=st.result>=0?(c.stopWin||1):(c.stopLoss||1),bar=$('sessionProgress');bar.style.width=`${Math.min(100,Math.max(0,Math.abs(st.result)/base*100))}%`;bar.style.background=st.result>=0?'linear-gradient(90deg,var(--cyan),var(--green))':'linear-gradient(90deg,var(--red),#ff8792)';const done=conta().trades.filter(t=>t.status==='WIN'||t.status==='LOSS');$('directStat').textContent=done.filter(t=>(t.galeLevel||0)===0&&!t.g1).length;$('g1Stat').textContent=done.filter(t=>(t.galeLevel||(t.g1?1:0))===1).length;$('g2Stat').textContent=done.filter(t=>(t.galeLevel||0)===2||t.g2).length;}
 function itemTrade(t){const g1=t.galeLevel===2||t.g2?` • G2 ${brl(t.g2Amount)}`:(t.g1?` • G1 ${brl(t.g1Amount)}`:'');const sign=t.profit>0?'+':'';let res,cls;if(t.status==='WIN'){res=`WIN<br>${sign}${brl(t.profit)}`;cls='win';}else if(t.status==='LOSS'){res=`LOSS<br>${sign}${brl(t.profit)}`;cls='loss';}else if(t.status==='ABERTA'){res='ABERTA<br>aguardando';cls='wait';}else if(t.status==='INCERTA'){res=`SEM RESPOSTA<br><button class="btn btn-ghost mini" onclick="conferido('${t.id}')">JÁ CONFERI</button>`;cls='inc';}else{res='CONFERIDA';cls='wait';}return `<div class="trade"><div class="trade-main"><div class="trade-line"><span class="trade-pair">${t.pair}</span><span class="trade-dir ${t.direction==='CALL'?'call':'put'}">${t.direction}</span></div><div class="trade-meta">${t.origem} • ${t.time} • ${t.expiry} • Entrada ${brl(t.amount)}${g1}</div></div><div class="trade-result ${cls}">${res}</div></div>`;}
 function tradeCloudParaUI(h){const sig=h.signal||{},legs=Array.isArray(h.legs)?h.legs:[],galeLevel=Math.max(0,legs.length-1);return {id:h.id||'',ts:Number(h.ts||0)*1000,origem:'NEXUS',pair:sig.pair||'—',direction:sig.direction||'—',time:sig.time||'—',expiry:sig.expiry||'M1',amount:Number(legs[0]?.amount||0),g1:galeLevel>=1,g1Amount:Number(legs[1]?.amount||0),g2:galeLevel>=2,g2Amount:Number(legs[2]?.amount||0),galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':'LOSS',profit:Number(h.profit||0)};}
-function renderTabs(){
+let historyRenderKey='';
+function renderTabs(force=false){
   const ct=conta(),body=$('tabBody');
-  const scrollY=window.scrollY;
-  const openSessions=new Set(Array.from(document.querySelectorAll('.session-archive[open]')).map(d=>d.dataset.sessionKey).filter(Boolean));
   if(modo!=='real'){
     $('historyCount').textContent=`${ct.trades.length} ${ct.trades.length===1?'entrada':'entradas'}`;
+    const key='demo|'+ct.trades.map(t=>[t.id,t.status,t.profit].join(':')).join('|');
+    if(!force&&key===historyRenderKey)return;
+    historyRenderKey=key;
     body.innerHTML=ct.trades.length?`<div class="history">${ct.trades.map(itemTrade).join('')}</div>`:'<div class="empty">Nenhuma entrada executada ainda.</div>';
     return;
   }
@@ -19,10 +21,13 @@ function renderTabs(){
   const current=cloudStatus?.session_id&&Array.isArray(cloudStatus?.history)&&cloudStatus.history.length?{id:cloudStatus.session_id,date:new Date((cloudStatus.session_started_at||Date.now()/1000)*1000).toLocaleDateString('pt-BR'),number:null,status:cloudStatus.session_status||'ACTIVE',profit:Number(cloudStatus.day_profit||0),trades:cloudStatus.history,current:true}:null;
   const all=current?[current,...archived.filter(x=>x.id!==current.id)]:archived;
   $('historyCount').textContent=`${all.length} ${all.length===1?'sessão':'sessões'}`;
+  const key='real|'+all.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length,(s.trades||[])[0]?.id||''].join(':')).join('|');
+  if(!force&&key===historyRenderKey)return;
+  const openSessions=new Set(Array.from(body.querySelectorAll('.session-archive[open]')).map(d=>d.dataset.sessionKey).filter(Boolean));
+  historyRenderKey=key;
   if(!all.length){body.innerHTML='<div class="empty">Nenhuma sessão REAL registrada ainda.</div>';return;}
   const groups={};for(const s of all)(groups[s.date]||(groups[s.date]=[])).push(s);
   body.innerHTML=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title" style="margin:14px 0 8px">${date}</div>${list.map((s,i)=>{const trades=(s.trades||[]).map(tradeCloudParaUI);const n=s.number||Math.max(1,list.length-i);const status=s.current&&s.status==='PAUSED'?'PAUSADA':s.current?'ATIVA':String(s.status||'ENCERRADA').replaceAll('_',' ');const sign=Number(s.profit)>0?'+':'';const sessionKey=String(s.id||date+'-'+n);const shouldOpen=s.current||openSessions.has(sessionKey);return `<details class="session-archive" data-session-key="${sessionKey}" ${shouldOpen?'open':''}><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada executada.</div>'}</div></details>`;}).join('')}</div>`).join('');
-  requestAnimationFrame(()=>window.scrollTo(0,scrollY));
 }
 function renderNotice(){const n=$('modeNotice'),t=agora();const linhas=[];let cls='notice';if(modo==='real'&&autoRealArmado){cls='notice warning';const prox=fila[0];linhas.push(prox?`<b>Bot ligado</b> • Próxima: ${prox.sinal.pair} ${prox.sinal.direction} às ${prox.sinal.time} (em ${fmtDur(prox.alvo-t)}) • fila: ${fila.length}`:'<b>Bot ligado</b> • Aguardando o próximo sinal…');}if(avisoBot){cls='notice warning';linhas.push(`<b>${avisoBot}</b>`);}n.style.display=linhas.length?'block':'none';n.className=cls;n.innerHTML=linhas.join('<br>');}
 function renderSourceStatus(){const el=document.querySelector('.source-status');if(!el)return;const ligado=!!cloudStatus?.enabled;el.textContent=ligado?'BOT ATIVO':'BOT INATIVO';el.classList.toggle('off',!ligado);}
