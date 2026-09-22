@@ -159,7 +159,10 @@ def _post_loss_required_after_loss():
     if mode=="W1": return 1
     if mode=="W2": return 2
     if mode=="W3": return 3
-    state.post_loss_advanced_level=min(3,state.post_loss_advanced_level+1)
+    # ADVANCED: only executed BOT results change the level.
+    # 0 -> first LOSS waits 1; 1 -> next executed LOSS waits 2;
+    # 2 -> next waits 3; 3 -> next executed LOSS cycles back to 1.
+    state.post_loss_advanced_level=(state.post_loss_advanced_level % 3)+1
     return state.post_loss_advanced_level
 
 def _begin_post_loss_wait():
@@ -184,8 +187,8 @@ async def _run_signal(item):
     if not state.enabled: return
     if state.post_loss_waiting:
         state.status=_post_loss_status()
-        log.info("SIGNAL_SKIPPED_POST_LOSS signal=%s required=%s wins=%s", key, state.post_loss_required, state.post_loss_wins)
-        return {"ok":True,"queued":False,"ignored":True,"post_loss_waiting":True}
+        log.info("SIGNAL_SKIPPED_POST_LOSS required=%s wins=%s", state.post_loss_required, state.post_loss_wins)
+        return
     reason=_blocked(s)
     if reason:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
@@ -230,7 +233,10 @@ async def _run_signal(item):
     result_ts=time.time()
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
-    if not win:
+    if win:
+        if c.post_loss_mode=="ADVANCED":
+            state.post_loss_advanced_level=0
+    else:
         _begin_post_loss_wait()
     _persist_config()
     if c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
@@ -351,9 +357,9 @@ async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header
             state.status="AGUARDANDO SINAL DO NEXUS"
         else:
             state.status=_post_loss_status()
-    elif r.result=="LOSS" and state.config.post_loss_mode=="ADVANCED":
-        state.post_loss_advanced_level=min(3,state.post_loss_advanced_level+1)
-        state.post_loss_required=state.post_loss_advanced_level
+    elif r.result in ("LOSS","DRAW"):
+        # Pós Loss requires consecutive NEXUS wins. A non-win observed while
+        # waiting only resets the streak; it never changes ADVANCED level.
         state.post_loss_wins=0
         state.status=_post_loss_status()
     _persist_config()
