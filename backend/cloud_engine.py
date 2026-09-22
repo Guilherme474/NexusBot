@@ -80,6 +80,8 @@ def _restore_config():
             state.session_id=data.get("session_id")
             state.session_started_at=data.get("session_started_at")
             state.session_status=str(data.get("session_status") or ("PAUSED" if state.history else "IDLE"))
+            if state.session_status=="ACTIVE":
+                state.session_status="PAUSED"
     except Exception:
         log.exception("CONFIG_RESTORE_ERROR")
 
@@ -181,12 +183,12 @@ async def _run_signal(item):
     if c.stop_win and state.day_profit>=c.stop_win:
         state.enabled=False
         state.session_status="STOP_WIN"
-        _archive_current_session("STOP_WIN")
+        if c.mode=="real": _archive_current_session("STOP_WIN")
         _persist_config()
     elif c.stop_loss and state.day_profit<=-c.stop_loss:
         state.enabled=False
         state.session_status="STOP_LOSS"
-        _archive_current_session("STOP_LOSS")
+        if c.mode=="real": _archive_current_session("STOP_LOSS")
         _persist_config()
 
 async def _worker():
