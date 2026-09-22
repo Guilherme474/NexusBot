@@ -141,7 +141,6 @@ async def _run_signal(item):
     result_ts=time.time()
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
-    state.last_result_display={"label":label,"ts":result_ts,"signal":s.model_dump()}
     _persist_config()
     if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
         state.enabled=False
@@ -152,6 +151,10 @@ async def _worker():
             if state.enabled and state.queue and state.queue[0]["target"]<=time.time():
                 item=state.queue.pop(0)
                 await _run_signal(item)
+            if state.enabled and not state.queue and state.execution and state.execution.get("stage")=="FINALIZADO":
+                if time.time()-float(state.execution.get("at",0))>=10:
+                    state.status="AGUARDANDO SINAL DO NEXUS"
+                    state.execution=None
             await asyncio.sleep(.2)
         except asyncio.CancelledError: raise
         except Exception as e:
@@ -177,6 +180,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     state.seen.add(key)
+    if state.execution and state.execution.get("stage")=="FINALIZADO":
+        state.execution=None
     if not state.enabled:
         state.last_signal_decision={"queued":False,"reason":"bot inativo","at":time.time()}
         log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
@@ -210,6 +215,7 @@ async def set_config(c:BotConfig):
 async def start():
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     ensure_worker(); state.enabled=True; state.status="AGUARDANDO SINAL DO NEXUS"
+    state.queue.clear(); state.last_signal=None; state.last_signal_decision=None; state.execution=None
     log.warning("BOT_STARTED mode=%s market=%s timeframe=%s",state.config.mode,state.config.market,state.config.timeframe)
     return {"ok":True,"enabled":True}
 
