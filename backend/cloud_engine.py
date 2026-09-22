@@ -46,6 +46,10 @@ class State:
     last_signal: Optional[dict]=None
     last_signal_decision: Optional[dict]=None
     execution: Optional[dict]=None
+    sessions: list=field(default_factory=list)
+    session_id: Optional[str]=None
+    session_started_at: Optional[float]=None
+    session_status: str="IDLE"
 
 state=State()
 _executor=None
@@ -55,7 +59,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -71,6 +75,11 @@ def _restore_config():
                 state.history=data["history"][:1000]
             state.day_profit=float(data.get("day_profit",0) or 0)
             state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
+            if isinstance(data.get("sessions"),list):
+                state.sessions=data["sessions"][:500]
+            state.session_id=data.get("session_id")
+            state.session_started_at=data.get("session_started_at")
+            state.session_status=str(data.get("session_status") or ("PAUSED" if state.history else "IDLE"))
     except Exception:
         log.exception("CONFIG_RESTORE_ERROR")
 
@@ -90,11 +99,38 @@ def _target(hhmm:str):
 
 def _blocked(s:Signal):
     c=state.config
-    if s.market != c.market: return f"mercado {s.market} fora da seleção"
-    if c.timeframe!="AMBOS" and s.expiry!=c.timeframe: return f"timeframe {s.expiry} fora da seleção"
     if c.stop_win and state.day_profit>=c.stop_win: return "Stop Win atingido"
     if c.stop_loss and state.day_profit<=-c.stop_loss: return "Stop Loss atingido"
     return None
+
+def _session_date(ts=None):
+    return datetime.fromtimestamp(ts or time.time(), ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")
+
+def _archive_current_session(reason):
+    if not state.history:
+        return
+    sid=state.session_id or str(uuid.uuid4())
+    if any(x.get("id")==sid for x in state.sessions):
+        return
+    same_day=sum(1 for x in state.sessions if x.get("date")==_session_date(state.session_started_at))
+    state.sessions.insert(0,{
+        "id":sid,"date":_session_date(state.session_started_at),"number":same_day+1,
+        "started_at":state.session_started_at,"ended_at":time.time(),"status":reason,
+        "profit":state.day_profit,"trades":list(state.history)
+    })
+    state.sessions=state.sessions[:500]
+
+def _new_session():
+    state.history=[]
+    state.day_profit=0.0
+    state.accumulated_loss=0.0
+    state.session_id=str(uuid.uuid4())
+    state.session_started_at=time.time()
+    state.session_status="ACTIVE"
+    state.last_signal=None
+    state.last_signal_decision=None
+    state.execution=None
+    state.queue.clear()
 
 def _entry_amount():
     c=state.config
@@ -142,8 +178,16 @@ async def _run_signal(item):
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
     _persist_config()
-    if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
+    if c.stop_win and state.day_profit>=c.stop_win:
         state.enabled=False
+        state.session_status="STOP_WIN"
+        _archive_current_session("STOP_WIN")
+        _persist_config()
+    elif c.stop_loss and state.day_profit<=-c.stop_loss:
+        state.enabled=False
+        state.session_status="STOP_LOSS"
+        _archive_current_session("STOP_LOSS")
+        _persist_config()
 
 async def _worker():
     while True:
@@ -174,8 +218,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
     log.warning("SIGNAL_RECEIVED %s", json.dumps(s.model_dump(), ensure_ascii=False))
-    if s.market != state.config.market:
-        log.info("SIGNAL_IGNORED market=%s selected=%s", s.market, state.config.market)
+    if s.market != state.config.market or (state.config.timeframe!="AMBOS" and s.expiry!=state.config.timeframe):
+        log.info("SIGNAL_IGNORED market=%s timeframe=%s selected_market=%s selected_timeframe=%s", s.market, s.expiry, state.config.market, state.config.timeframe)
         return {"ok":True,"queued":False,"ignored":True}
     state.last_signal=s.model_dump()
     if key in state.seen:
@@ -214,18 +258,58 @@ async def set_config(c:BotConfig):
     log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s amount=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_amount,c.min_payout)
     return {"ok":True,"config":c}
 
+class StartRequest(BaseModel):
+    action: Literal["auto","continue","new"]="auto"
+
 @router.post("/start")
-async def start():
+async def start(body:StartRequest=StartRequest()):
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
-    ensure_worker(); state.enabled=True; state.status="AGUARDANDO SINAL DO NEXUS"
+    ensure_worker()
+    if state.config.mode=="real":
+        if state.session_status=="PAUSED" and state.history:
+            if body.action=="auto":
+                raise HTTPException(409,"SESSION_DECISION_REQUIRED")
+            if body.action=="new":
+                _archive_current_session("ENCERRADA_MANUALMENTE")
+                _new_session()
+            else:
+                state.session_status="ACTIVE"
+        elif state.session_status in ("STOP_WIN","STOP_LOSS"):
+            if body.action!="new":
+                raise HTTPException(409,"NEW_SESSION_CONFIRMATION_REQUIRED")
+            _new_session()
+        elif not state.session_id:
+            _new_session()
+        else:
+            state.session_status="ACTIVE"
+    elif not state.session_id:
+        _new_session()
+    state.enabled=True
+    state.status="AGUARDANDO SINAL DO NEXUS"
     state.queue.clear(); state.last_signal=None; state.last_signal_decision=None; state.execution=None
-    log.warning("BOT_STARTED mode=%s market=%s timeframe=%s",state.config.mode,state.config.market,state.config.timeframe)
-    return {"ok":True,"enabled":True}
+    _persist_config()
+    log.warning("BOT_STARTED mode=%s market=%s timeframe=%s session=%s",state.config.mode,state.config.market,state.config.timeframe,state.session_id)
+    return {"ok":True,"enabled":True,"session_status":state.session_status,"session_id":state.session_id}
 
 @router.post("/stop")
 async def stop():
     state.enabled=False; state.queue.clear(); state.status="BOT DESATIVADO"
-    return {"ok":True,"enabled":False}
+    if state.config.mode=="real" and state.session_status=="ACTIVE":
+        state.session_status="PAUSED"
+    _persist_config()
+    return {"ok":True,"enabled":False,"session_status":state.session_status}
+
+@router.post("/session/reset-demo")
+async def reset_demo_session():
+    if state.config.mode!="demo":
+        raise HTTPException(403,"Zerar sessão está disponível somente em DEMO")
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO"):
+        raise HTTPException(409,"Aguarde a operação atual terminar")
+    state.enabled=False
+    _new_session()
+    state.status="BOT DESATIVADO"
+    _persist_config()
+    return {"ok":True}
 
 @router.get("/state")
 async def get_state():
@@ -234,4 +318,7 @@ async def get_state():
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
             "execution":state.execution,
-            "history":state.history[:100]}
+            "history":state.history[:100],
+            "sessions":state.sessions[:100],
+            "session_id":state.session_id,"session_started_at":state.session_started_at,
+            "session_status":state.session_status}
