@@ -73,7 +73,7 @@ async function salvarConfiguracoesCloud(){
       if($('stopLoss'))$('stopLoss').value=x.stop_loss;
       if($('postLossMode'))$('postLossMode').value=x.post_loss_mode||'OFF';
       if($('maxRecoveryCycles'))$('maxRecoveryCycles').value=String(x.max_recovery_cycles||0);
-      syncSignalMarket();syncSignalTimeframe();syncRecoveryLevel();salvar();renderTudo();
+      syncSignalMarket();syncSignalTimeframe();syncRecoveryLevel();syncMaxRecoveryCycles();salvar();renderTudo();
     }
     log('ok','Configurações salvas no NEXUS Cloud.');
     if(btn)btn.textContent='CONFIGURAÇÕES SALVAS';
