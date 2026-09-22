@@ -138,7 +138,11 @@ async def _run_signal(item):
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-    result_ts=time.time()\n    state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),\n                            "mode":c.mode,"result":label,"profit":profit,"legs":legs})\n    state.last_result_display={"label":label,"ts":result_ts,"signal":s.model_dump()}\n    _persist_config()
+    result_ts=time.time()
+    state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
+                            "mode":c.mode,"result":label,"profit":profit,"legs":legs})
+    state.last_result_display={"label":label,"ts":result_ts,"signal":s.model_dump()}
+    _persist_config()
     if (c.stop_win and state.day_profit>=c.stop_win) or (c.stop_loss and state.day_profit<=-c.stop_loss):
         state.enabled=False
 
