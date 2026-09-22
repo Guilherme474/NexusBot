@@ -1,0 +1,2 @@
+self.addEventListener('push',event=>{let d={};try{d=event.data?event.data.json():{}}catch(e){};event.waitUntil(self.registration.showNotification(d.title||'NEXUS BOT',{body:d.body||'',tag:d.tag||'nexus-bot-stop',renotify:true,data:{url:'/'}}));});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(ws=>ws.length?ws[0].focus():clients.openWindow('/')));});
