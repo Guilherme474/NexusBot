@@ -25,6 +25,8 @@ class BotConfig(BaseModel):
     market: Literal["MERCADO","OTC"] = "OTC"
     timeframe: Literal["M1","M5","AMBOS"] = "M1"
     entry_amount: float = Field(2, gt=0)
+    entry_mode: Literal["FIXED","PERCENT"] = "FIXED"
+    entry_percent: float = Field(1, gt=0, le=100)
     min_payout: float = Field(0, ge=0, le=100)
     gale_level: int = Field(0, ge=0, le=2)
     gale_multiplier: float = Field(2, ge=1)
@@ -177,10 +179,21 @@ def _post_loss_status():
     remaining=max(0,state.post_loss_required-state.post_loss_wins)
     return f"AGUARDANDO {remaining} WIN{'S' if remaining!=1 else ''} DO NEXUS PÓS LOSS"
 
-def _entry_amount():
+async def _entry_amount():
     c=state.config
-    if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return round(c.entry_amount,2)
-    return round(c.entry_amount + state.accumulated_loss*(c.loss_recovery_pct/100),2)
+    base=c.entry_amount
+    if c.entry_mode=="PERCENT":
+        api=getattr(_executor,"api",None)
+        getter=getattr(api,"get_balance",None)
+        if not callable(getter):
+            raise RuntimeError("Saldo atual da corretora indisponível")
+        balance=float(await asyncio.to_thread(getter))
+        if balance<=0:
+            raise RuntimeError("Saldo atual da corretora indisponível")
+        base=balance*(c.entry_percent/100)
+    base=round(max(.01,base),2)
+    if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return base
+    return round(base + state.accumulated_loss*(c.loss_recovery_pct/100),2)
 
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
@@ -202,7 +215,7 @@ async def _run_signal(item):
     if payout*100<c.min_payout:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
         return
-    value=_entry_amount(); legs=[]; result=None
+    value=await _entry_amount(); legs=[]; result=None
     for level in range(c.gale_level+1):
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
         state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
@@ -323,7 +336,7 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
 async def set_config(c:BotConfig):
     state.config=c
     _persist_config()
-    log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s amount=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_amount,c.min_payout)
+    log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s entry_mode=%s amount=%s percent=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_mode,c.entry_amount,c.entry_percent,c.min_payout)
     return {"ok":True,"config":c}
 
 class NexusResult(BaseModel):
