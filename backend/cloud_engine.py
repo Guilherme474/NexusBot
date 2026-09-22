@@ -32,6 +32,7 @@ class BotConfig(BaseModel):
     stop_win: float = Field(0, ge=0)
     stop_loss: float = Field(0, ge=0)
     post_loss_mode: Literal["OFF","W1","W2","W3","ADVANCED"] = "OFF"
+    max_recovery_cycles: int = Field(0, ge=0, le=10)
 
 @dataclass
 class State:
@@ -56,6 +57,7 @@ class State:
     post_loss_wins: int=0
     post_loss_advanced_level: int=0
     nexus_results_seen: set=field(default_factory=set)
+    recovery_cycles: int=0
 
 state=State()
 _executor=None
@@ -65,7 +67,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:]},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -93,6 +95,7 @@ def _restore_config():
             state.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
             state.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
             state.nexus_results_seen=set(data.get("nexus_results_seen") or [])
+            state.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
     except Exception:
         log.exception("CONFIG_RESTORE_ERROR")
 
@@ -148,6 +151,7 @@ def _new_session():
     state.post_loss_required=0
     state.post_loss_wins=0
     state.post_loss_advanced_level=0
+    state.recovery_cycles=0
 
 def _post_loss_required_after_loss():
     mode=state.config.post_loss_mode
@@ -211,7 +215,15 @@ async def _run_signal(item):
     profit=round(sum(float(x.get("profit",0)) for x in legs),2)
     win=bool(result and result["win"])
     state.day_profit=round(state.day_profit+profit,2)
-    state.accumulated_loss=0 if win else round(state.accumulated_loss+abs(profit),2)
+    previous_loss=state.accumulated_loss
+    if win:
+        state.accumulated_loss=max(0.0,round(previous_loss-max(0.0,profit),2))
+        if state.accumulated_loss<=0:
+            state.recovery_cycles=0
+    else:
+        state.accumulated_loss=round(previous_loss+abs(profit),2)
+        if c.loss_recovery_pct>0:
+            state.recovery_cycles+=1
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
@@ -222,6 +234,13 @@ async def _run_signal(item):
     if not win:
         _begin_post_loss_wait()
     _persist_config()
+    if c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
+        state.enabled=False
+        state.queue.clear()
+        state.session_status="RECOVERY_LIMIT"
+        state.status=f"LIMITE DE CICLOS ATINGIDO • {state.recovery_cycles}/{c.max_recovery_cycles}"
+        _persist_config()
+        return
     if c.stop_win and state.day_profit>=c.stop_win:
         state.enabled=False
         state.session_status="STOP_WIN"
@@ -349,7 +368,7 @@ async def start(body:StartRequest=StartRequest()):
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     ensure_worker()
     if state.config.mode=="real":
-        if state.session_status=="PAUSED" and state.history:
+        if state.session_status in ("PAUSED","RECOVERY_LIMIT") and state.history:
             if body.action=="auto":
                 raise HTTPException(409,"SESSION_DECISION_REQUIRED")
             if body.action=="new":
@@ -406,4 +425,5 @@ async def get_state():
             "session_id":state.session_id,"session_started_at":state.session_started_at,
             "session_status":state.session_status,
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
-            "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level}
+            "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
+            "recovery_cycles":state.recovery_cycles}
