@@ -103,7 +103,15 @@ async function toggleBotExecutor(){
       action='new';
     }
     await garantirSessaoCorretora(modo);
-    await enviarConfigCloud();
+    const localCfg=cfg();
+    const saved=await enviarConfigCloud();
+    const savedCfg=saved?.config||{};
+    if(savedCfg.entry_mode!==localCfg.entryMode||Math.abs(Number(savedCfg.entry_amount)-Number(localCfg.entryAmount))>.001){
+      throw new Error('O NEXUS Cloud não confirmou o tipo/valor da entrada. BOT não ativado.');
+    }
+    if(localCfg.entryMode==='PERCENT'&&Math.abs(Number(savedCfg.entry_percent)-Number(localCfg.entryPercent))>.0001){
+      throw new Error('O NEXUS Cloud não confirmou a porcentagem da entrada. BOT não ativado.');
+    }
     const r=await adapterFetch('/api/start',{method:'POST',body:{action},timeout:7000});
     autoRealArmado=modo==='real'&&!!r.enabled;
     autoDemoAtivo=modo==='demo'&&!!r.enabled;
