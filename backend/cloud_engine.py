@@ -433,7 +433,15 @@ async def reset_demo_session():
 
 @router.get("/state")
 async def get_state():
-    return {"enabled":state.enabled,"status":state.status,"config":state.config,
+    broker_balance=None
+    if state.config.mode=="real" and state.enabled and _executor is not None:
+        try:
+            api=getattr(_executor,"api",None)
+            getter=getattr(api,"get_balance",None)
+            if callable(getter): broker_balance=round(float(await asyncio.to_thread(getter)),2)
+        except Exception as exc:
+            log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
+    return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker_balance":broker_balance,"status":state.status,"config":state.config,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
