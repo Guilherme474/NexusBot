@@ -3,8 +3,10 @@ from typing import Literal, Optional
 
 try:
     from iqoptionapi.stable_api import IQ_Option
+    from iqoptionapi.constants import ACTIVES as IQ_ACTIVES
 except Exception:
     IQ_Option = None
+    IQ_ACTIVES = {}
 
 class Adapter:
     def __init__(self):
@@ -72,6 +74,25 @@ class Adapter:
     def _asset_code(self,asset:str):
         return str(asset or "").upper().replace("/","").replace(" ","")
 
+    async def _resolve_asset(self,asset:str):
+        code=self._asset_code(asset)
+        if code in IQ_ACTIVES:
+            return code
+        try:
+            open_time=await asyncio.to_thread(self.api.get_all_open_time)
+            for group in ("turbo","binary","digital"):
+                for name,info in (open_time.get(group,{}) or {}).items():
+                    normalized=self._asset_code(name)
+                    if normalized==code and info.get("open"):
+                        if name not in IQ_ACTIVES and normalized not in IQ_ACTIVES:
+                            raise RuntimeError(f"Ativo {asset} está visível na sessão, mas não é suportado pelo mapa de ordens da iqoptionapi")
+                        return name if name in IQ_ACTIVES else normalized
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+        raise RuntimeError(f"Ativo {asset} não suportado para ordem Binária pela iqoptionapi")
+
     async def payout(self,asset:str,operation_type:str="Binária"):
         await self.ensure_connected(self.mode)
         asset=self._asset_code(asset)
@@ -96,6 +117,7 @@ class Adapter:
                 self.mode=mode
             kind=str(operation_type).lower()
             if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
+            asset=await self._resolve_asset(asset)
             self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode)
             if "digital" in kind:
                 result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
