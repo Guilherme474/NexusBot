@@ -72,7 +72,7 @@
 <button class="nx-nav active" id="navBot" type="button" onclick="navegarBot()"><span>⌂</span><b>Bot</b></button>
 <button class="nx-nav" id="navSessao" type="button" onclick="navegarAba('sessao')"><span>▥</span><b>Sessão</b></button>
 <button class="nx-nav" id="navAjustes" type="button" onclick="navegarAba('config')"><span>⚙</span><b>Ajustes</b></button>
-</nav></main>
+</nav><div id="resetSessionModal" class="nexus-modal" aria-hidden="true"><div class="nexus-modal-backdrop" onclick="closeResetSessionModal()"></div><div class="nexus-modal-card" role="dialog" aria-modal="true" aria-labelledby="resetSessionTitle"><div class="nexus-modal-icon">⌫</div><h2 id="resetSessionTitle">Zerar sessão</h2><div class="nexus-modal-badge">DEMO</div><p>Deseja realmente zerar a sessão DEMO atual?</p><p class="nexus-modal-muted">As operações desta sessão de teste serão apagadas e não serão salvas no histórico.</p><div class="nexus-modal-actions"><button type="button" class="nexus-modal-cancel" onclick="closeResetSessionModal()">Cancelar</button><button type="button" class="nexus-modal-danger" onclick="confirmResetSession()">Zerar sessão</button></div></div></div></main>
   <div class="drawer-backdrop" id="drawer">
     <aside class="drawer" role="dialog" aria-label="Menu">
       <div class="tabs nav-shadow-tabs" aria-hidden="true" style="display:none">
