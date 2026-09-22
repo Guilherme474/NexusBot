@@ -60,6 +60,7 @@ class State:
     post_loss_advanced_level: int=0
     nexus_results_seen: set=field(default_factory=set)
     recovery_cycles: int=0
+    broker_balance: Optional[float]=None
 
 state=State()
 _executor=None
@@ -69,7 +70,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"broker_balance":state.broker_balance},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -84,6 +85,7 @@ def _restore_config():
             if isinstance(data.get("history"),list):
                 state.history=data["history"][:1000]
             state.day_profit=float(data.get("day_profit",0) or 0)
+            state.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
             state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
                 state.sessions=data["sessions"][:500]
@@ -433,15 +435,18 @@ async def reset_demo_session():
 
 @router.get("/state")
 async def get_state():
-    broker_balance=None
     if state.config.mode=="real" and state.enabled and _executor is not None:
         try:
             api=getattr(_executor,"api",None)
             getter=getattr(api,"get_balance",None)
-            if callable(getter): broker_balance=round(float(await asyncio.to_thread(getter)),2)
+            if callable(getter):
+                current_balance=round(float(await asyncio.to_thread(getter)),2)
+                if current_balance>=0 and current_balance!=state.broker_balance:
+                    state.broker_balance=current_balance
+                    _persist_config()
         except Exception as exc:
             log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
-    return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker_balance":broker_balance,"status":state.status,"config":state.config,
+    return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker_balance":state.broker_balance,"status":state.status,"config":state.config,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
