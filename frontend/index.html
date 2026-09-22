@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
-  <link rel="stylesheet" href="/assets/style1.css?v=20260922.0842">
-<link rel="stylesheet" href="/assets/style2.css?v=20260922.0842">
-<link rel="stylesheet" href="/assets/style3.css?v=20260922.0842">
+  <link rel="stylesheet" href="/assets/style1.css?v=20260922.0915">
+<link rel="stylesheet" href="/assets/style2.css?v=20260922.0915">
+<link rel="stylesheet" href="/assets/style3.css?v=20260922.0915">
 </head>
 <body>
   <main class="app">
@@ -146,6 +146,20 @@
       </div>
       <input id="recoveryLevel" type="hidden" value="1">
     </div>
+    <div class="field" style="margin-top:12px">
+      <label for="postLossMode">Não operar pós Loss</label>
+      <select id="postLossMode">
+        <option value="OFF">DESATIVADO</option>
+        <option value="W1">AGUARDAR 1 WIN</option>
+        <option value="W2">AGUARDAR 2 WINS</option>
+        <option value="W3">AGUARDAR 3 WINS</option>
+        <option value="ADVANCED">AVANÇADO</option>
+      </select>
+      <details id="postLossAdvancedInfo" style="margin-top:8px">
+        <summary>Como funciona o Avançado</summary>
+        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">Após o 1º Loss aguarda 1 Win do NEXUS; novo Loss aumenta para 2 Wins e depois para 3 Wins. WIN direto, G1 ou G2 contam igualmente.</small>
+      </details>
+    </div>
     <div class="switch-grid">
       <div class="switch-row"><div class="switch-copy"><strong>Alertas sonoros</strong></div><label class="switch"><input id="soundOn" type="checkbox" checked><span class="slider"></span></label></div>
     </div>
@@ -182,13 +196,13 @@
       </div>
     </div>
   </div>
-  <script src="/assets/app1.js?v=20260922.0842"></script>
-<script src="/assets/app2.js?v=20260922.0842"></script>
-<script src="/assets/app3.js?v=20260922.0842"></script>
-<script src="/assets/app4.js?v=20260922.0842"></script>
-<script src="/assets/app5.js?v=20260922.0842"></script>
-<script src="/assets/app6.js?v=20260922.0842"></script>
-<script src="/assets/app7.js?v=20260922.0842"></script>
-<script src="/assets/app8.js?v=20260922.0842"></script>
+  <script src="/assets/app1.js?v=20260922.0915"></script>
+<script src="/assets/app2.js?v=20260922.0915"></script>
+<script src="/assets/app3.js?v=20260922.0915"></script>
+<script src="/assets/app4.js?v=20260922.0915"></script>
+<script src="/assets/app5.js?v=20260922.0915"></script>
+<script src="/assets/app6.js?v=20260922.0915"></script>
+<script src="/assets/app7.js?v=20260922.0915"></script>
+<script src="/assets/app8.js?v=20260922.0915"></script>
 </body>
 </html>
