@@ -20,3 +20,6 @@
 
 /* Make both entry-mode choices visibly selectable, matching the expiration segmented control. */
 #paneConfig .entry-mode-line>button{border-color:rgba(153,183,255,.18)!important;background:rgba(8,15,26,.72)!important;border-radius:11px!important}#paneConfig .entry-mode-line>button.active{border-color:rgba(0,229,255,.62)!important;background:linear-gradient(135deg,rgba(0,229,255,.30),rgba(0,113,180,.28))!important;box-shadow:0 0 18px rgba(0,229,255,.10)!important}#paneConfig .entry-mode-value .percent-wrap input{padding-left:28px!important;padding-right:10px!important;text-align:center!important}#paneConfig .entry-mode-value .percent-wrap span{left:9px!important;right:auto!important;top:50%!important;transform:translateY(-50%)!important;z-index:2!important}#paneConfig .entry-mode-value .money-wrap input,#paneConfig .entry-mode-value .percent-wrap input{font-size:16px!important;text-align:center!important}
+
+/* Keep percentage number optically centered while the % prefix stays on the left. */
+#paneConfig .entry-mode-value .percent-wrap input{padding-left:10px!important;padding-right:10px!important;text-align:center!important}#paneConfig .entry-mode-value .percent-wrap span{left:9px!important;right:auto!important}
