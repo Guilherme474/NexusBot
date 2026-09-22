@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
-  <link rel="stylesheet" href="/assets/style1.css?v=20260922.0945">
-<link rel="stylesheet" href="/assets/style2.css?v=20260922.0945">
-<link rel="stylesheet" href="/assets/style3.css?v=20260922.0945">
+  <link rel="stylesheet" href="/assets/style1.css?v=20260922.1148">
+<link rel="stylesheet" href="/assets/style2.css?v=20260922.1148">
+<link rel="stylesheet" href="/assets/style3.css?v=20260922.1148">
 </head>
 <body>
   <main class="app">
@@ -146,22 +146,23 @@
       </div>
       <input id="recoveryLevel" type="hidden" value="1">
     </div>
-    <div class="field" style="margin-top:12px">
-      <label for="maxRecoveryCycles">Máximo de ciclos de recuperação</label>
-      <select id="maxRecoveryCycles">
-        <option value="0">SEM LIMITES</option>
-        <option value="1">1 CICLO</option>
-        <option value="2">2 CICLOS</option>
-        <option value="3">3 CICLOS</option>
-        <option value="4">4 CICLOS</option>
-        <option value="5">5 CICLOS</option>
-        <option value="6">6 CICLOS</option>
-        <option value="7">7 CICLOS</option>
-        <option value="8">8 CICLOS</option>
-        <option value="9">9 CICLOS</option>
-        <option value="10">10 CICLOS</option>
-      </select>
-      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">Ao atingir o limite sem recuperar o prejuízo, o BOT para e mantém a sessão para você decidir se deseja continuar.</small>
+    <div class="recovery-level" style="margin-top:12px">
+      <label>Máximo de ciclos de recuperação</label>
+      <div class="recovery-segment recovery-cycle-segment" id="maxRecoveryCyclesSegment">
+        <button type="button" data-cycles="0" onclick="setMaxRecoveryCycles(0)">0</button>
+        <button type="button" data-cycles="1" onclick="setMaxRecoveryCycles(1)">1</button>
+        <button type="button" data-cycles="2" onclick="setMaxRecoveryCycles(2)">2</button>
+        <button type="button" data-cycles="3" onclick="setMaxRecoveryCycles(3)">3</button>
+        <button type="button" data-cycles="4" onclick="setMaxRecoveryCycles(4)">4</button>
+        <button type="button" data-cycles="5" onclick="setMaxRecoveryCycles(5)">5</button>
+        <button type="button" data-cycles="6" onclick="setMaxRecoveryCycles(6)">6</button>
+        <button type="button" data-cycles="7" onclick="setMaxRecoveryCycles(7)">7</button>
+        <button type="button" data-cycles="8" onclick="setMaxRecoveryCycles(8)">8</button>
+        <button type="button" data-cycles="9" onclick="setMaxRecoveryCycles(9)">9</button>
+        <button type="button" data-cycles="10" onclick="setMaxRecoveryCycles(10)">10</button>
+      </div>
+      <input id="maxRecoveryCycles" type="hidden" value="0">
+      <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0 = sem limites. De 1 a 10 define o máximo de ciclos antes do BOT parar.</small>
     </div>
     <div class="field" style="margin-top:12px">
       <label for="postLossMode">Não operar pós Loss</label>
@@ -213,13 +214,13 @@
       </div>
     </div>
   </div>
-  <script src="/assets/app1.js?v=20260922.0945"></script>
-<script src="/assets/app2.js?v=20260922.0945"></script>
-<script src="/assets/app3.js?v=20260922.0945"></script>
-<script src="/assets/app4.js?v=20260922.0945"></script>
-<script src="/assets/app5.js?v=20260922.0945"></script>
-<script src="/assets/app6.js?v=20260922.0945"></script>
-<script src="/assets/app7.js?v=20260922.0945"></script>
-<script src="/assets/app8.js?v=20260922.0945"></script>
+  <script src="/assets/app1.js?v=20260922.1148"></script>
+<script src="/assets/app2.js?v=20260922.1148"></script>
+<script src="/assets/app3.js?v=20260922.1148"></script>
+<script src="/assets/app4.js?v=20260922.1148"></script>
+<script src="/assets/app5.js?v=20260922.1148"></script>
+<script src="/assets/app6.js?v=20260922.1148"></script>
+<script src="/assets/app7.js?v=20260922.1148"></script>
+<script src="/assets/app8.js?v=20260922.1148"></script>
 </body>
 </html>
