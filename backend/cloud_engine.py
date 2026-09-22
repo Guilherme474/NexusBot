@@ -217,9 +217,8 @@ async def _run_signal(item):
     state.day_profit=round(state.day_profit+profit,2)
     previous_loss=state.accumulated_loss
     if win:
-        state.accumulated_loss=max(0.0,round(previous_loss-max(0.0,profit),2))
-        if state.accumulated_loss<=0:
-            state.recovery_cycles=0
+        state.accumulated_loss=0.0
+        state.recovery_cycles=0
     else:
         state.accumulated_loss=round(previous_loss+abs(profit),2)
         if c.loss_recovery_pct>0:
