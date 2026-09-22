@@ -14,6 +14,8 @@ function fmtDur(ms){const s=Math.floor(Math.max(0,ms)/1000);const h=Math.floor(s
 function gerarId(){ return `NXS-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`; }
 function comTimeout(promessa, ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),ms);promessa.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
 function payoutSim(){ return cfg().payout; }
+function setPostLossMode(value){const el=$('postLossMode');if(!el)return;const allowed=['OFF','W1','W2','W3','ADVANCED'];el.value=allowed.includes(value)?value:'OFF';syncPostLossMode();salvar();renderTudo();}
+function syncPostLossMode(){const el=$('postLossMode');if(!el)return;const value=el.value||'OFF';document.querySelectorAll('#postLossModeSegment [data-postloss]').forEach(b=>b.classList.toggle('active',b.dataset.postloss===value));}
 function setMaxRecoveryCycles(value){const el=$('maxRecoveryCycles');if(!el)return;el.value=String(Math.max(0,Math.min(10,Math.floor(Number(value)||0))));syncMaxRecoveryCycles();salvar();renderTudo();}
 function syncMaxRecoveryCycles(){const el=$('maxRecoveryCycles');if(!el)return;const value=Math.max(0,Math.min(10,Math.floor(Number(el.value)||0)));document.querySelectorAll('#maxRecoveryCyclesSegment [data-cycles]').forEach(b=>b.classList.toggle('active',Number(b.dataset.cycles)===value));}
 function setRecoveryLevel(level){const el=$('recoveryLevel');if(!el)return;el.value=String(Math.max(0,Math.min(2,Number(level)||0)));syncRecoveryLevel();salvar();renderTudo();}
