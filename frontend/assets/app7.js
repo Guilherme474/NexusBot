@@ -7,11 +7,13 @@ function renderSessao(){const resetBtn=document.getElementById('resetSessionBtn'
 function itemTrade(t){const g1=t.galeLevel===2||t.g2?` • G2 ${brl(t.g2Amount)}`:(t.g1?` • G1 ${brl(t.g1Amount)}`:'');const sign=t.profit>0?'+':'';let res,cls;if(t.status==='WIN'){res=`WIN<br>${sign}${brl(t.profit)}`;cls='win';}else if(t.status==='LOSS'){res=`LOSS<br>${sign}${brl(t.profit)}`;cls='loss';}else if(t.status==='ABERTA'){res='ABERTA<br>aguardando';cls='wait';}else if(t.status==='INCERTA'){res=`SEM RESPOSTA<br><button class="btn btn-ghost mini" onclick="conferido('${t.id}')">JÁ CONFERI</button>`;cls='inc';}else{res='CONFERIDA';cls='wait';}return `<div class="trade"><div class="trade-main"><div class="trade-line"><span class="trade-pair">${t.pair}</span><span class="trade-dir ${t.direction==='CALL'?'call':'put'}">${t.direction}</span></div><div class="trade-meta">${t.origem} • ${t.time} • ${t.expiry} • Entrada ${brl(t.amount)}${g1}</div></div><div class="trade-result ${cls}">${res}</div></div>`;}
 function tradeCloudParaUI(h){const sig=h.signal||{},legs=Array.isArray(h.legs)?h.legs:[],galeLevel=Math.max(0,legs.length-1);return {id:h.id||'',ts:Number(h.ts||0)*1000,origem:'NEXUS',pair:sig.pair||'—',direction:sig.direction||'—',time:sig.time||'—',expiry:sig.expiry||'M1',amount:Number(legs[0]?.amount||0),g1:galeLevel>=1,g1Amount:Number(legs[1]?.amount||0),g2:galeLevel>=2,g2Amount:Number(legs[2]?.amount||0),galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':'LOSS',profit:Number(h.profit||0)};}
 let historyRenderKey='';
+let historyRenderMode='';
 function renderTabs(force=false){
   const ct=conta(),body=$('tabBody');
+  if(historyRenderMode!==modo){historyRenderMode=modo;historyRenderKey='';force=true;}
   if(modo!=='real'){
     $('historyCount').textContent=`${ct.trades.length} ${ct.trades.length===1?'entrada':'entradas'}`;
-    const key='demo|'+ct.trades.map(t=>[t.id,t.status,t.profit].join(':')).join('|');
+    const key='demo|'+ct.trades.map(t=>[t.id,t.status,t.profit,t.amount,t.galeLevel].join(':')).join('|');
     if(!force&&key===historyRenderKey)return;
     historyRenderKey=key;
     body.innerHTML=ct.trades.length?`<div class="history">${ct.trades.map(itemTrade).join('')}</div>`:'<div class="empty">Nenhuma entrada executada ainda.</div>';
