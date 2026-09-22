@@ -20,7 +20,7 @@ async function syncCloudBotState(){
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     const d=s?.last_signal_decision||{};
-    const temSinal=!!s?.last_signal&&!!d?.at;
+    const temSinal=!!s?.enabled&&!!s?.last_signal&&!!d?.at;
     if(temSinal){
       sinal=normalizarSinalNexus(s.last_signal);
       veredito=d.queued?{ok:true}:(d.reason&&d.reason!=='sinal duplicado'?{ok:false,reason:d.reason}:null);
