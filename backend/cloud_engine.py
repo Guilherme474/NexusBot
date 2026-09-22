@@ -12,6 +12,7 @@ INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
 STATE_FILE = os.getenv("NEXUS_STATE_FILE", "/data/nexus_bot_state.json")
 log = logging.getLogger("nexus.execution")
 VAPID_PRIVATE_KEY=os.getenv("NEXUS_VAPID_PRIVATE_KEY","")
+VAPID_PUBLIC_KEY=os.getenv("NEXUS_VAPID_PUBLIC_KEY","")
 VAPID_SUBJECT=os.getenv("NEXUS_VAPID_SUBJECT","mailto:nexus@localhost")
 
 class Signal(BaseModel):
@@ -185,6 +186,10 @@ def _begin_post_loss_wait():
 def _post_loss_status():
     remaining=max(0,state.post_loss_required-state.post_loss_wins)
     return f"AGUARDANDO {remaining} WIN{'S' if remaining!=1 else ''} DO NEXUS PÓS LOSS"
+
+@router.get("/push/public-key")
+async def push_public_key():
+    return {"public_key":VAPID_PUBLIC_KEY}
 
 class PushSubscription(BaseModel):
     endpoint: str
