@@ -15,7 +15,7 @@ function gerarId(){ return `NXS-${Date.now().toString(36)}-${Math.random().toStr
 function comTimeout(promessa, ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),ms);promessa.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
 function payoutSim(){ return cfg().payout; }
 function setMaxRecoveryCycles(value){const el=$('maxRecoveryCycles');if(!el)return;el.value=String(Math.max(0,Math.min(10,Math.floor(Number(value)||0))));syncMaxRecoveryCycles();salvar();renderTudo();}
-function syncMaxRecoveryCycles(){const el=$('maxRecoveryCycles');if(!el)return;const value=Math.max(0,Math.min(10,Math.floor(Number(el.value)||0));document.querySelectorAll('#maxRecoveryCyclesSegment [data-cycles]').forEach(b=>b.classList.toggle('active',Number(b.dataset.cycles)===value));}
+function syncMaxRecoveryCycles(){const el=$('maxRecoveryCycles');if(!el)return;const value=Math.max(0,Math.min(10,Math.floor(Number(el.value)||0)));document.querySelectorAll('#maxRecoveryCyclesSegment [data-cycles]').forEach(b=>b.classList.toggle('active',Number(b.dataset.cycles)===value));}
 function setRecoveryLevel(level){const el=$('recoveryLevel');if(!el)return;el.value=String(Math.max(0,Math.min(2,Number(level)||0)));syncRecoveryLevel();salvar();renderTudo();}
 function syncRecoveryLevel(){const el=$('recoveryLevel');if(!el)return;const level=Math.max(0,Math.min(2,Number(el.value)||0));document.querySelectorAll('#recoverySegment [data-level]').forEach(b=>b.classList.toggle('active',Number(b.dataset.level)===level));}
 function setSignalTimeframe(value){const allowed=['M1','M5','AMBOS'];const tf=allowed.includes(value)?value:'AMBOS';$('signalTimeframe').value=tf;syncSignalTimeframe();salvar();renderTudo();}
