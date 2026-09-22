@@ -16,6 +16,7 @@ async function syncCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
     cloudStatus=s;
+    cloudSessions=Array.isArray(s?.sessions)?s.sessions:[];
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     const d=s?.last_signal_decision||{};
@@ -87,24 +88,42 @@ async function toggleBotExecutor(){
     await adapterFetch('/api/stop',{method:'POST',timeout:7000});
     autoRealArmado=false;autoDemoAtivo=false;fila=[];
     log('info','BOT desligado manualmente no NEXUS Cloud.');
-    renderTudo();return;
+    await syncCloudBotState();return;
   }
   try{
+    let action='auto';
+    if(modo==='real'&&cloud?.session_status==='PAUSED'&&Array.isArray(cloud.history)&&cloud.history.length){
+      action=confirm('Existe uma sessão REAL em andamento.\n\nDeseja continuar essa sessão e manter o resultado acumulado e a recuperação de prejuízo?')?'continue':'new';
+    }else if(modo==='real'&&['STOP_WIN','STOP_LOSS'].includes(cloud?.session_status)){
+      const ok=confirm('A sessão anterior atingiu '+(cloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS')+'.\n\nMercado exige calma e controle emocional.\n\nDeseja realmente iniciar uma nova sessão?');
+      if(!ok)return;
+      action='new';
+    }
     await garantirSessaoCorretora(modo);
     await enviarConfigCloud();
-    const r=await adapterFetch('/api/start',{method:'POST',timeout:7000});
+    const r=await adapterFetch('/api/start',{method:'POST',body:{action},timeout:7000});
     autoRealArmado=modo==='real'&&!!r.enabled;
     autoDemoAtivo=modo==='demo'&&!!r.enabled;
     fila=[];
     log('ok',`BOT ${modo.toUpperCase()} LIGADO NO NEXUS CLOUD.`);
-    bip('ok');renderTudo();
+    bip('ok');await syncCloudBotState();
   }catch(e){
     log('err',`Não foi possível ativar o BOT: ${e.message}`);
     alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();
   }
 }
 async function setMode(m){if(m===modo)return;const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();salvar();renderTudo();}
-function resetSession(){const m=modo,ct=contas[m];if(ct.trades.some(t=>t.status==='ABERTA')){alert('Há ordem aberta. Aguarde o resultado antes de zerar.');return;}if(m==='real'&&!confirm('Zerar o histórico REAL local? Isso não altera sua corretora e NÃO remove a trava do dia.'))return;if(m==='real'&&autoRealArmado)desarmar('Sessão zerada: religue o bot se quiser continuar.');contas[m]=novaConta(Math.max(0,num('initialBalance',0)));log('info',`Sessão ${m.toUpperCase()} zerada.`);salvar();renderTudo();}
+async function resetSession(){
+  if(modo!=='demo')return;
+  if(!confirm('Zerar a sessão DEMO atual?\n\nAs operações desta sessão de teste serão apagadas e não serão salvas no histórico.'))return;
+  try{
+    await adapterFetch('/api/session/reset-demo',{method:'POST',timeout:7000});
+    contas.demo=novaConta(Math.max(0,num('initialBalance',0)));
+    autoDemoAtivo=false;fila=[];
+    log('info','Sessão DEMO zerada.');
+    await syncCloudBotState();
+  }catch(e){alert(e.message);}
+}
 function setAba(a){abaAtual=a;renderTabs();}
 let menuAba='sessao';
 function renderMenu(){for(const[id,a]of[['paneSessao','sessao'],['paneConfig','config']])$(id).style.display=menuAba===a?'block':'none';for(const[id,a]of[['navSessao','sessao'],['navAjustes','config']]){const el=$(id);if(el)el.classList.toggle('active',menuAba===a);}const nb=$('navBot');if(nb)nb.classList.remove('active');}
