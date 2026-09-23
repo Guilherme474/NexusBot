@@ -1,7 +1,10 @@
 import asyncio, logging, os, time
 from typing import Optional
 try:
+    import exnova.api as exnova_api
     from exnova.stable_api import ExNova
+    from exnova_compat import install_websocket_compat
+    install_websocket_compat(exnova_api)
 except Exception as e:
     ExNova=None
     EXNOVA_IMPORT_ERROR=f"{type(e).__name__}: {e}"
