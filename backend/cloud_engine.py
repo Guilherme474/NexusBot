@@ -238,8 +238,8 @@ async def _entry_amount():
         base=balance*(c.entry_percent/100)
     base=round(max(.01,base),2)
     if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return base
-    target=min(state.accumulated_loss,state.recovery_chunk or state.accumulated_loss*(c.loss_recovery_pct/100))
-    return round(max(.01,target),2)
+    recovery=min(state.accumulated_loss,state.recovery_chunk or state.accumulated_loss*(c.loss_recovery_pct/100))
+    return round(max(.01,base+recovery),2)
 
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
