@@ -63,12 +63,48 @@ class Adapter:
 
     def _asset(self,a): return str(a or "").upper().replace("/","").replace(" ","")
 
+    def _sync_binary_assets(self):
+        # Payout discovery already fetched this catalog. Reuse the Exnova
+        # response so sending an order does not add another network request.
+        connection=getattr(self.api,"api",None)
+        response=getattr(connection,"api_option_init_all_result",None)
+        if not isinstance(response,dict) or response.get("isSuccessful") is not True:
+            return
+        catalog=response.get("result")
+        if not isinstance(catalog,dict): return
+        actives=self.api.get_all_ACTIVES_OPCODE()
+        for kind in ("binary","turbo"):
+            section=catalog.get(kind)
+            if not isinstance(section,dict): continue
+            entries=section.get("actives")
+            if not isinstance(entries,dict): continue
+            for raw_id,entry in entries.items():
+                if not isinstance(entry,dict): continue
+                name=entry.get("name")
+                if not isinstance(name,str) or not name: continue
+                try: active_id=int(raw_id)
+                except (TypeError,ValueError): continue
+                if active_id<=0: continue
+                code=self._asset(name.split(".",1)[-1])
+                if code: actives[code]=active_id
+
+    def _resolve_binary_asset(self,asset):
+        code=self._asset(asset)
+        # This is the dictionary ExNova.buy uses for the broker's active ID.
+        actives=self.api.get_all_ACTIVES_OPCODE()
+        if code not in actives:
+            raise RuntimeError(f"Ativo {asset} não disponível no catálogo de ordens binárias da Exnova")
+        logging.getLogger("nexus.exnova").warning(
+            "EXNOVA_ASSET_RESOLVED asset=%s active_id=%s",code,actives[code])
+        return code
+
     async def payout(self,asset:str,operation_type:str="Binária"):
         await self.ensure_connected(self.mode)
         asset=self._asset(asset); kind=str(operation_type).lower()
         if "digital" in kind:
             return max(0,float(await asyncio.to_thread(self.api.get_digital_current_profit,asset,1) or 0)/100)
         profits=await asyncio.to_thread(self.api.get_all_profit)
+        self._sync_binary_assets()
         item=(profits or {}).get(asset,{})
         return max(0,float(item.get("turbo",item.get("binary",0)) or 0))
 
@@ -78,6 +114,7 @@ class Adapter:
         if "digital" in kind:
             result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
         else:
+            asset=self._resolve_binary_asset(asset)
             result=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
         if not isinstance(result,(tuple,list)) or len(result)<2: raise RuntimeError(f"Resposta inválida Exnova: {result!r}")
         ok,oid=result[0],result[1]
