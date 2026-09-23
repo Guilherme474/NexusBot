@@ -6,7 +6,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from cloud_engine import router as cloud_router, bind_executor, state
-from iq_option.main import adapter
+from iq_option.main import adapter as iq_adapter
+from exnova.main import adapter as exnova_adapter
+
+adapter=iq_adapter
 
 app=FastAPI(title="NEXUS BOT Cloud",version="11.6")
 app.include_router(cloud_router)
@@ -41,10 +44,17 @@ class BrokerLogin(BaseModel):
     password: str
     mode: Literal["demo","real"]="demo"
 
+def _select_adapter(broker):
+    global adapter
+    adapter=exnova_adapter if str(broker).lower()=="exnova" else iq_adapter
+    bind_executor(adapter)
+    return adapter
+
 @app.on_event("startup")
 async def restore_broker_session():
     saved=_load_credentials("IQ Option")
     if not saved: return
+    _select_adapter("IQ Option")
     adapter.email=saved.get("email")
     adapter.password=saved.get("password")
     adapter.mode=state.config.mode
@@ -93,6 +103,43 @@ async def broker_disconnect():
     if adapter._task:
         adapter._task.cancel()
         adapter._task=None
+    return {"ok":True}
+
+@app.post("/api/broker/exnova/connect")
+async def exnova_connect(body:BrokerLogin):
+    try:
+        ex=_select_adapter("Exnova")
+        result=await ex.connect(body.email,body.password,body.mode)
+        _save_credentials("Exnova",body.email,body.password)
+        return result
+    except Exception as e:
+        raise HTTPException(503,str(e))
+
+@app.post("/api/broker/exnova/reconnect")
+async def exnova_reconnect(mode:Literal["demo","real"]="demo"):
+    saved=_load_credentials("Exnova")
+    if not saved: raise HTTPException(404,"Credenciais da Exnova ainda não foram salvas")
+    try:
+        ex=_select_adapter("Exnova")
+        return await ex.connect(saved["email"],saved["password"],mode)
+    except Exception as e:
+        raise HTTPException(503,str(e))
+
+@app.get("/api/broker/exnova/saved")
+def exnova_saved():
+    saved=_load_credentials("Exnova")
+    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
+
+@app.get("/api/broker/exnova/status")
+def exnova_status():
+    return exnova_adapter.status()
+
+@app.post("/api/broker/exnova/disconnect")
+async def exnova_disconnect():
+    exnova_adapter.email=None; exnova_adapter.password=None; exnova_adapter.connected=False; exnova_adapter.api=None
+    if exnova_adapter._task:
+        exnova_adapter._task.cancel(); exnova_adapter._task=None
+    if adapter is exnova_adapter: _select_adapter("IQ Option")
     return {"ok":True}
 
 frontend=Path(__file__).resolve().parent.parent/"frontend"
