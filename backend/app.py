@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from cloud_engine import router as cloud_router, bind_executor, state
 from iq_option.main import adapter as iq_adapter
-from exnova.main import adapter as exnova_adapter
+from exnova_adapter import adapter as exnova_adapter
 
 adapter=iq_adapter
 
