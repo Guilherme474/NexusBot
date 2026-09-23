@@ -65,6 +65,8 @@ class State:
     nexus_results_seen: set=field(default_factory=set)
     recovery_cycles: int=0
     recovery_chunk: float=0.0
+    recovery_target: Optional[float]=None
+    recovery_wins_remaining: int=0
     broker_balance: Optional[float]=None
     push_subscriptions: list=field(default_factory=list)
 
@@ -76,7 +78,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -93,6 +95,8 @@ def _restore_config():
             state.day_profit=float(data.get("day_profit",0) or 0)
             state.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
             state.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
+            state.recovery_target=float(data["recovery_target"]) if data.get("recovery_target") is not None else None
+            state.recovery_wins_remaining=int(data.get("recovery_wins_remaining",0) or 0)
             state.push_subscriptions=list(data.get("push_subscriptions") or [])
             state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
@@ -165,6 +169,8 @@ def _new_session():
     state.post_loss_advanced_level=0
     state.recovery_cycles=0
     state.recovery_chunk=0.0
+    state.recovery_target=None
+    state.recovery_wins_remaining=0
 
 def _post_loss_required_after_loss():
     mode=state.config.post_loss_mode
@@ -224,22 +230,45 @@ async def _push_stop(kind):
     if len(valid)!=len(state.push_subscriptions):
         state.push_subscriptions=valid; _persist_config()
 
-async def _entry_amount():
+async def _broker_balance():
+    if _executor is None: return None
+    api=getattr(_executor,"api",None)
+    getter=getattr(api,"get_balance",None)
+    if not callable(getter): return None
+    try:
+        value=round(float(await asyncio.to_thread(getter)),2)
+        if value>=0:
+            state.broker_balance=value
+            return value
+    except Exception as exc:
+        log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
+    return None
+
+def _recovery_steps(pct):
+    return max(1,int(round(100.0/max(.01,float(pct)))))
+
+async def _entry_amount(payout):
     c=state.config
     base=c.entry_amount
     if c.entry_mode=="PERCENT":
-        api=getattr(_executor,"api",None)
-        getter=getattr(api,"get_balance",None)
-        if not callable(getter):
-            raise RuntimeError("Saldo atual da corretora indisponível")
-        balance=float(await asyncio.to_thread(getter))
-        if balance<=0:
+        balance=await _broker_balance()
+        if balance is None or balance<=0:
             raise RuntimeError("Saldo atual da corretora indisponível")
         base=balance*(c.entry_percent/100)
     base=round(max(.01,base),2)
-    if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return base
-    recovery=min(state.accumulated_loss,state.recovery_chunk or state.accumulated_loss*(c.loss_recovery_pct/100))
-    return round(max(base,recovery),2)
+    if c.loss_recovery_pct<=0 or state.recovery_target is None: return base
+    balance=await _broker_balance()
+    if balance is None: return base
+    deficit=round(max(0.0,state.recovery_target-balance),2)
+    if deficit<=0:
+        state.recovery_target=None; state.recovery_wins_remaining=0
+        state.accumulated_loss=0.0; state.recovery_chunk=0.0; state.recovery_cycles=0
+        _persist_config()
+        return base
+    remaining=max(1,state.recovery_wins_remaining or _recovery_steps(c.loss_recovery_pct))
+    desired_profit=deficit/remaining
+    recovery_amount=desired_profit/max(.01,float(payout or 0))
+    return round(max(base,recovery_amount),2)
 
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
@@ -261,7 +290,8 @@ async def _run_signal(item):
     if payout*100<c.min_payout:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
         return
-    value=await _entry_amount(); legs=[]; result=None
+    balance_before=await _broker_balance()
+    value=await _entry_amount(payout); legs=[]; result=None
     for level in range(c.gale_level+1):
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
         state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
@@ -277,23 +307,32 @@ async def _run_signal(item):
     profit=round(sum(float(x.get("profit",0)) for x in legs),2)
     win=bool(result and result["win"])
     state.day_profit=round(state.day_profit+profit,2)
-    previous_loss=state.accumulated_loss
-    if win:
-        if previous_loss>0:
-            state.accumulated_loss=round(max(0.0,previous_loss-max(0.0,profit)),2)
-            if state.accumulated_loss<=0:
+    balance_after=await _broker_balance()
+    if balance_after is None and balance_before is not None:
+        balance_after=round(balance_before+profit,2)
+        state.broker_balance=balance_after
+    if c.loss_recovery_pct>0 and balance_after is not None:
+        if state.recovery_target is None:
+            if profit<0 and balance_before is not None:
+                state.recovery_target=round(balance_before,2)
+                state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
+        if state.recovery_target is not None:
+            deficit=round(max(0.0,state.recovery_target-balance_after),2)
+            state.accumulated_loss=deficit
+            if deficit<=0:
+                state.recovery_target=None
+                state.recovery_wins_remaining=0
                 state.accumulated_loss=0.0
                 state.recovery_chunk=0.0
                 state.recovery_cycles=0
+            elif win:
+                state.recovery_wins_remaining=max(1,state.recovery_wins_remaining-1)
+            else:
+                state.recovery_cycles+=1
         else:
             state.accumulated_loss=0.0
-            state.recovery_chunk=0.0
-            state.recovery_cycles=0
     else:
-        state.accumulated_loss=round(previous_loss+abs(profit),2)
-        if c.loss_recovery_pct>0:
-            state.recovery_chunk=round(state.accumulated_loss*(c.loss_recovery_pct/100),2)
-            state.recovery_cycles+=1
+        state.accumulated_loss=0.0
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
@@ -512,4 +551,4 @@ async def get_state():
             "session_status":state.session_status,
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
-            "recovery_cycles":state.recovery_cycles}
+            "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
