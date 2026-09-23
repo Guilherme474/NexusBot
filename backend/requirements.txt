@@ -5,3 +5,4 @@ git+https://github.com/iqoptionapi/iqoptionapi.git
 
 cryptography==44.0.0
 pywebpush==2.0.3
+git+https://github.com/zagmi/exnova.git
