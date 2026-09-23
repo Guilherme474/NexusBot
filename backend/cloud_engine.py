@@ -328,6 +328,7 @@ async def _run_signal(item):
             elif win:
                 state.recovery_wins_remaining=max(1,state.recovery_wins_remaining-1)
             else:
+                state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
                 state.recovery_cycles+=1
         else:
             state.accumulated_loss=0.0
