@@ -64,6 +64,7 @@ class State:
     post_loss_advanced_level: int=0
     nexus_results_seen: set=field(default_factory=set)
     recovery_cycles: int=0
+    recovery_chunk: float=0.0
     broker_balance: Optional[float]=None
     push_subscriptions: list=field(default_factory=list)
 
@@ -75,7 +76,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -91,6 +92,7 @@ def _restore_config():
                 state.history=data["history"][:1000]
             state.day_profit=float(data.get("day_profit",0) or 0)
             state.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
+            state.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
             state.push_subscriptions=list(data.get("push_subscriptions") or [])
             state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
@@ -162,6 +164,7 @@ def _new_session():
     state.post_loss_wins=0
     state.post_loss_advanced_level=0
     state.recovery_cycles=0
+    state.recovery_chunk=0.0
 
 def _post_loss_required_after_loss():
     mode=state.config.post_loss_mode
@@ -235,7 +238,8 @@ async def _entry_amount():
         base=balance*(c.entry_percent/100)
     base=round(max(.01,base),2)
     if state.accumulated_loss<=0 or c.loss_recovery_pct<=0: return base
-    return round(base + state.accumulated_loss*(c.loss_recovery_pct/100),2)
+    target=min(state.accumulated_loss,state.recovery_chunk or state.accumulated_loss*(c.loss_recovery_pct/100))
+    return round(max(.01,target/max(.01,float(state.execution.get("payout",0) or 0))),2)
 
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
@@ -275,11 +279,20 @@ async def _run_signal(item):
     state.day_profit=round(state.day_profit+profit,2)
     previous_loss=state.accumulated_loss
     if win:
-        state.accumulated_loss=0.0
-        state.recovery_cycles=0
+        if previous_loss>0:
+            state.accumulated_loss=round(max(0.0,previous_loss-max(0.0,profit)),2)
+            if state.accumulated_loss<=0:
+                state.accumulated_loss=0.0
+                state.recovery_chunk=0.0
+                state.recovery_cycles=0
+        else:
+            state.accumulated_loss=0.0
+            state.recovery_chunk=0.0
+            state.recovery_cycles=0
     else:
         state.accumulated_loss=round(previous_loss+abs(profit),2)
         if c.loss_recovery_pct>0:
+            state.recovery_chunk=round(state.accumulated_loss*(c.loss_recovery_pct/100),2)
             state.recovery_cycles+=1
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
