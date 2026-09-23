@@ -1,9 +1,9 @@
 import asyncio, logging, os, time
 from typing import Optional
 try:
-    from exnova.stable_api import Exnova
+    from exnova.stable_api import ExNova
 except Exception as e:
-    Exnova=None
+    ExNova=None
     EXNOVA_IMPORT_ERROR=f"{type(e).__name__}: {e}"
 
 class Adapter:
@@ -14,7 +14,7 @@ class Adapter:
         self.execution={"stage":"IDLE","ts":time.time()}
 
     async def connect(self,email:str,password:str,mode:str="demo"):
-        if Exnova is None: raise RuntimeError(f"Falha ao carregar Exnova: {EXNOVA_IMPORT_ERROR}")
+        if ExNova is None: raise RuntimeError(f"Falha ao carregar Exnova: {EXNOVA_IMPORT_ERROR}")
         if mode=="real" and os.getenv("NEXUS_ENABLE_REAL","false").lower()!="true":
             raise RuntimeError("Modo REAL bloqueado no servidor")
         async with self._lock:
@@ -24,7 +24,7 @@ class Adapter:
         return self.status()
 
     def _connect_sync(self):
-        self.api=Exnova(self.email,self.password)
+        self.api=ExNova(self.email,self.password)
         ok,reason=self.api.connect()
         if not ok:
             self.connected=False; self.last_error=str(reason); raise RuntimeError(str(reason))
