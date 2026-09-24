@@ -77,3 +77,41 @@
 #paneSessao .stat-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round;display:block}
 #paneSessao .stat-icon-profit svg path{fill:none}
 #paneSessao .gale-stats .stat-icon svg{width:17px;height:17px}
+
+/* Settings redesign — approved visual concept */
+#paneConfig .settings-card{background:transparent!important;border:0!important;box-shadow:none!important}
+#paneConfig .settings-title-head{display:flex;align-items:center;gap:12px;padding:4px 4px 14px!important}
+#paneConfig .settings-title-icon{width:42px;height:42px;border:1px solid #16425d;border-radius:12px;background:linear-gradient(145deg,#0b2135,#06101e);display:flex;align-items:center;justify-content:center;color:#16d8ff;font-size:25px;box-shadow:inset 0 0 18px rgba(0,174,255,.12)}
+#paneConfig .settings-title-head .card-title{font-size:20px!important;letter-spacing:.3px}
+#paneConfig .settings-title-head .card-title span{color:#11c9f5}
+#paneConfig .settings-subtitle{color:#91a2bf;font-size:10px;margin-top:3px}
+#paneConfig .card-body{padding:0!important}
+#paneConfig .recovery-level,#paneConfig .field{background:linear-gradient(145deg,rgba(12,25,43,.97),rgba(6,15,28,.98));border:1px solid #213550!important;border-radius:16px!important;box-shadow:inset 0 1px rgba(255,255,255,.018);padding:13px!important}
+#paneConfig .settings-grid{gap:10px!important}
+#paneConfig .field>label,#paneConfig .settings-label-icon{position:relative;display:block!important;min-height:35px;padding-left:42px!important;color:#f3f7ff!important;font-size:12px!important;font-weight:800!important;line-height:16px}
+#paneConfig .field>label small,#paneConfig .settings-label-icon small{display:block;color:#91a2bf;font-size:8px;font-weight:500;line-height:11px}
+#paneConfig .field-ico,#paneConfig .settings-label-icon>span{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;background:rgba(0,183,255,.12);color:#10cffa}
+#paneConfig .ico-win{color:#25df91;background:rgba(37,223,145,.12)}
+#paneConfig .ico-loss{color:#ff5365;background:rgba(255,83,101,.12)}
+#paneConfig .ico-payout{color:#ffad2f;background:rgba(255,173,47,.12)}
+#paneConfig .ico-gale{color:#bd63ff;background:rgba(151,84,255,.14)}
+#paneConfig .ico-recovery{color:#23df9a;background:rgba(35,223,154,.12)}
+#paneConfig input{border-color:#29405e!important;background:#07111f!important;border-radius:11px!important}
+#paneConfig .money-wrap,#paneConfig .percent-wrap{border-radius:11px!important}
+#paneConfig .recovery-segment{gap:7px!important;background:#07111e!important;border:1px solid #203550!important;border-radius:13px!important;padding:4px!important}
+#paneConfig .recovery-segment button{min-height:43px!important;border-radius:10px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800}
+#paneConfig .recovery-segment button small{display:block;font-size:8px;font-weight:500;color:#8fa2bf}
+#paneConfig .recovery-segment button.active,#paneConfig .recovery-segment button.is-active,#paneConfig .recovery-segment button[aria-pressed="true"]{border-color:#05d5ff!important;background:linear-gradient(135deg,#07536b,#0c345d)!important;box-shadow:0 0 14px rgba(0,209,255,.13)}
+#paneConfig .stop-mode-row button{border-radius:10px!important}
+#paneConfig .entry-sizing-card{padding:13px!important}
+#paneConfig .entry-mode-line{border-radius:13px!important;background:#07111e!important;border-color:#203550!important}
+#paneConfig .entry-mode-line>button{border-radius:11px!important}
+#paneConfig details{background:#07111e;border:1px solid #1d334e;border-radius:10px;padding:8px 10px}
+#paneConfig .switch-row,#paneConfig .broker-credentials-card{background:linear-gradient(145deg,rgba(12,25,43,.97),rgba(6,15,28,.98))!important;border:1px solid #213550!important;border-radius:14px!important}
+#paneConfig .broker-choice{border-radius:13px!important}
+#paneConfig #saveConfigBtn{min-height:48px;border-radius:13px!important}
+@media(max-width:420px){
+ #paneConfig .settings-title-head .card-title{font-size:18px!important}
+ #paneConfig .settings-subtitle{font-size:9px}
+ #paneConfig .field>label,#paneConfig .settings-label-icon{font-size:11px!important}
+}
