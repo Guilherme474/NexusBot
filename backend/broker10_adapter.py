@@ -11,6 +11,7 @@ import time
 from typing import Optional
 
 from iqoptionapi.stable_api import IQ_Option
+from iqoptionapi.api import IQOptionAPI
 
 
 class Adapter:
@@ -37,11 +38,18 @@ class Adapter:
 
     def _connect_sync(self):
         self.api = IQ_Option(self.email, self.password)
-        # Do not subclass IQ_Option: this package initializes its transport with
-        # explicit base-class calls. Retarget the already initialized client.
-        self.api.api.https_url = f"https://{os.getenv('BROKER10_HOST', 'api.trade.broker10.com')}/api"
-        self.api.api.wss_url = f"wss://{os.getenv('BROKER10_WS_HOST', 'trade.broker10.com')}/echo/websocket"
-        ok, reason = self.api.connect()
+        # stable_api does not create .api until connect(), and its connect()
+        # hardcodes iqoption.com. Seed the transport first and temporarily
+        # replace the constructor it calls so reconnects stay on Broker 10.
+        host = os.getenv('BROKER10_HOST', 'api.trade.broker10.com')
+        self.api.api = IQOptionAPI(host, self.email, self.password)
+        import iqoptionapi.stable_api as stable_api
+        original_ctor = stable_api.IQOptionAPI
+        stable_api.IQOptionAPI = lambda _host, username, password: IQOptionAPI(host, username, password)
+        try:
+            ok, reason = self.api.connect()
+        finally:
+            stable_api.IQOptionAPI = original_ctor
         if not ok:
             self.connected = False
             self.last_error = str(reason)
