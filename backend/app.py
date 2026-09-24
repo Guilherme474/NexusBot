@@ -147,9 +147,10 @@ async def exnova_disconnect():
 @app.post("/api/broker/bullex/connect")
 async def bullex_connect(body:BrokerLogin):
     try:
-        bx=_select_adapter("Bullex")
+        bx=bullex_adapter
         result=await bx.connect(body.email,body.password,body.mode)
         _save_credentials("Bullex",body.email,body.password)
+        _select_adapter("Bullex")
         return result
     except Exception as e:
         raise HTTPException(503,str(e))
@@ -159,8 +160,9 @@ async def bullex_reconnect(mode:Literal["demo","real"]="demo"):
     saved=_load_credentials("Bullex")
     if not saved: raise HTTPException(404,"Credenciais da Bullex ainda não foram salvas")
     try:
-        bx=_select_adapter("Bullex")
-        return await bx.connect(saved["email"],saved["password"],mode)
+        result=await bullex_adapter.connect(saved["email"],saved["password"],mode)
+        _select_adapter("Bullex")
+        return result
     except Exception as e:
         raise HTTPException(503,str(e))
 
@@ -170,14 +172,19 @@ def bullex_saved():
     return {"saved":bool(saved),"email":saved.get("email") if saved else None}
 
 @app.get("/api/broker/bullex/status")
-def bullex_status():
-    return bullex_adapter.status()
+async def bullex_status():
+    result=await bullex_adapter.refresh_status()
+    # A live remote session alone must not bypass selecting this executor.
+    if adapter is not bullex_adapter:
+        result={**result,"connected":False}
+    return result
 
 @app.post("/api/broker/bullex/disconnect")
 async def bullex_disconnect():
-    bullex_adapter.email=None; bullex_adapter.password=None; bullex_adapter.connected=False; bullex_adapter.api=None
-    if bullex_adapter._task:
-        bullex_adapter._task.cancel(); bullex_adapter._task=None
+    try:
+        await bullex_adapter.disconnect()
+    except Exception as e:
+        raise HTTPException(503,str(e))
     if adapter is bullex_adapter: _select_adapter("IQ Option")
     return {"ok":True}
 

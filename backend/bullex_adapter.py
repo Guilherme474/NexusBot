@@ -1,98 +1,142 @@
-import asyncio, os, time
-from typing import Optional
+"""HTTP adapter: Bullex's websocket 1.8 runs in its own service."""
+import asyncio
+import os
+import time
+import uuid
 
-try:
-    from bullexapi.stable_api import Bullex
-    BULLEX_IMPORT_ERROR=None
-except Exception as e:
-    Bullex=None
-    BULLEX_IMPORT_ERROR=f"{type(e).__name__}: {e}"
+import requests
+
+
+class Bridge:
+    def call(self, method, path, *, payload=None, params=None, timeout=12):
+        url = os.getenv("BULLEX_BRIDGE_URL", "").rstrip("/")
+        token = os.getenv("BULLEX_BRIDGE_TOKEN", "")
+        if not url or not token:
+            raise RuntimeError("Serviço Bullex ainda não configurado")
+        try:
+            response = requests.request(method, url + path, json=payload, params=params,
+                                        headers={"Authorization": f"Bearer {token}"},
+                                        timeout=(3, timeout))
+        except requests.RequestException as exc:
+            raise RuntimeError("Serviço Bullex não respondeu; nenhuma ordem será reenviada automaticamente") from exc
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise RuntimeError("Resposta inválida do serviço Bullex") from exc
+        if not response.ok:
+            raise RuntimeError(str(data.get("detail") or f"Falha no serviço Bullex ({response.status_code})"))
+        return data
+
+    def get_balance(self):
+        return float(self.call("GET", "/balance")["balance"])
+
 
 class Adapter:
     def __init__(self):
-        self.api=None; self.email=None; self.password=None; self.mode="demo"
-        self.connected=False; self.last_error=None; self.last_ok=0.0
-        self._task=None; self._lock=asyncio.Lock()
-        self.execution={"stage":"IDLE","ts":time.time()}
+        self.api = Bridge()
+        self.email = self.password = None
+        self.mode = "demo"
+        self.connected = False
+        self.ready = False
+        self.last_error = None
+        self.last_ok = 0.0
+        self._task = None
+        self._lock = asyncio.Lock()
 
-    async def connect(self,email:str,password:str,mode:str="demo"):
-        if Bullex is None: raise RuntimeError(f"Falha ao carregar Bullex: {BULLEX_IMPORT_ERROR}")
-        if mode=="real" and os.getenv("NEXUS_ENABLE_REAL","false").lower()!="true":
-            raise RuntimeError("Modo REAL bloqueado no servidor")
-        async with self._lock:
-            self.email,self.password,self.mode=email,password,mode
-            await asyncio.wait_for(asyncio.to_thread(self._connect_sync), timeout=25)
-            if not self._task or self._task.done(): self._task=asyncio.create_task(self._watchdog())
+    def _update(self, data):
+        self.connected = bool(data.get("connected"))
+        self.ready = bool(data.get("ready"))
+        self.mode = data.get("mode", self.mode)
+        self.last_error = data.get("last_error")
+        if self.connected:
+            self.last_ok = time.time()
         return self.status()
 
-    def _connect_sync(self):
-        self.api=Bullex(self.email,self.password)
-        ok,reason=self.api.connect()
-        if not ok:
-            self.connected=False; self.last_error=str(reason); raise RuntimeError(str(reason))
-        self.api.change_balance("REAL" if self.mode=="real" else "PRACTICE")
-        self.connected=True; self.last_error=None; self.last_ok=time.time()
+    async def refresh_status(self):
+        try:
+            return self._update(await asyncio.to_thread(self.api.call, "GET", "/status", timeout=3))
+        except Exception as exc:
+            self.connected = self.ready = False
+            self.last_error = str(exc)
+            return self.status()
+
+    async def connect(self, email, password, mode="demo"):
+        if mode == "real" and os.getenv("NEXUS_ENABLE_REAL", "false").lower() != "true":
+            raise RuntimeError("Modo REAL bloqueado no servidor")
+        async with self._lock:
+            try:
+                data = await asyncio.to_thread(self.api.call, "POST", "/connect",
+                                               payload={"email": email, "password": password, "mode": mode}, timeout=50)
+                self._update(data)
+                if not self.connected or self.mode != mode:
+                    raise RuntimeError("A Bullex não confirmou a conexão no modo solicitado")
+                self.email, self.password = email, password
+                if not self._task or self._task.done():
+                    self._task = asyncio.create_task(self._watchdog())
+                return self.status()
+            except Exception as exc:
+                self.connected = False
+                self.last_error = str(exc)
+                raise
 
     async def _watchdog(self):
         while self.email and self.password:
-            try:
-                ok=bool(self.api and await asyncio.to_thread(self.api.check_connect))
-                if not ok:
-                    self.connected=False
-                    await asyncio.wait_for(asyncio.to_thread(self._connect_sync), timeout=25)
-                self.connected=True; self.last_ok=time.time()
-            except Exception as e:
-                self.connected=False; self.last_error=str(e)
             await asyncio.sleep(5)
+            await self.refresh_status()
 
-    async def ensure_connected(self,mode:Optional[str]=None):
-        desired=mode or self.mode
-        async with self._lock:
-            ok=False
-            try: ok=bool(self.api and await asyncio.to_thread(self.api.check_connect))
-            except Exception: pass
-            if ok:
-                self.connected=True
-                if desired!=self.mode:
-                    await asyncio.to_thread(self.api.change_balance,"REAL" if desired=="real" else "PRACTICE")
-                    self.mode=desired
-                return self.status()
-            if not self.email or not self.password: raise RuntimeError("Bullex desconectada e sem credenciais carregadas")
-            self.mode=desired
-            await asyncio.wait_for(asyncio.to_thread(self._connect_sync), timeout=25)
+    async def ensure_connected(self, mode=None):
+        desired = mode or self.mode
+        if desired == "real" and os.getenv("NEXUS_ENABLE_REAL", "false").lower() != "true":
+            raise RuntimeError("Modo REAL bloqueado no servidor")
+        await self.refresh_status()
+        if self.connected and self.mode == desired:
             return self.status()
+        if not self.email or not self.password:
+            raise RuntimeError(self.last_error or "Conecte sua conta Bullex em Ajustes")
+        return await self.connect(self.email, self.password, desired)
+
+    async def disconnect(self):
+        await asyncio.to_thread(self.api.call, "POST", "/disconnect")
+        self.email = self.password = None
+        self.connected = False
+        if self._task:
+            self._task.cancel()
+            self._task = None
 
     def status(self):
-        return {"broker":"BULLEX","connected":self.connected,"mode":self.mode,"last_ok":self.last_ok or None,"last_error":self.last_error}
+        return {"broker": "BULLEX", "connected": self.connected, "ready": self.ready,
+                "mode": self.mode, "last_ok": self.last_ok or None, "last_error": self.last_error}
 
-    def _asset(self,a): return str(a or "").upper().replace("/","").replace(" ","")
-
-    async def payout(self,asset:str,operation_type:str="Binária"):
+    async def payout(self, asset, operation_type="Binária"):
         await self.ensure_connected(self.mode)
-        asset=self._asset(asset); kind=str(operation_type).lower()
-        if "digital" in kind:
-            value=await asyncio.to_thread(self.api.get_digital_payout,asset)
-            return max(0,float(value or 0)/100 if float(value or 0)>1 else float(value or 0))
-        profits=await asyncio.to_thread(self.api.get_all_profit)
-        item=(profits or {}).get(asset,{})
-        return max(0,float(item.get("turbo",item.get("binary",0)) or 0))
+        data = await asyncio.to_thread(self.api.call, "GET", "/payout",
+                                       params={"asset": asset, "operation_type": operation_type}, timeout=18)
+        return float(data["payout"])
 
-    async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
+    async def order_and_result(self, mode, asset, direction, amount, expiration, operation_type="Binária"):
         await self.ensure_connected(mode)
-        asset=self._asset(asset); direction=str(direction).lower(); kind=str(operation_type).lower()
-        if "digital" in kind:
-            result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
-        else:
-            result=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
-        if not isinstance(result,(tuple,list)) or len(result)<2:
-            raise RuntimeError(f"Resposta inválida Bullex: {result!r}")
-        ok,oid=result[0],result[1]
-        if not ok or oid in (None,False,""):
-            raise RuntimeError(f"Ordem recusada pela Bullex: {oid!r}")
-        checker=self.api.check_win_digital_v2 if "digital" in kind else self.api.check_win_v4
-        profit=await asyncio.to_thread(checker,oid)
-        if isinstance(profit,(tuple,list)): profit=profit[-1] if profit else 0
-        profit=float(profit or 0)
-        return {"order_id":oid,"win":profit>0,"profit":profit}
+        request_id = uuid.uuid4().hex
+        payload = {"request_id": request_id, "mode": mode, "asset": asset,
+                   "direction": str(direction).lower(), "amount": amount,
+                   "expiration": expiration, "operation_type": operation_type}
+        # Submit once. Polling the same ID cannot place a second order.
+        data = await asyncio.to_thread(self.api.call, "POST", "/order", payload=payload)
+        deadline = time.monotonic() + expiration * 60 + 115
+        failures = 0
+        while data.get("state") == "pending":
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Resultado Bullex pendente ({request_id}); confira o histórico")
+            await asyncio.sleep(1)
+            try:
+                data = await asyncio.to_thread(self.api.call, "GET", f"/order/{request_id}")
+                failures = 0
+            except RuntimeError:
+                failures += 1
+                if failures >= 3:
+                    raise
+        if data.get("state") != "done":
+            raise RuntimeError(data.get("error") or "Resultado Bullex não confirmado")
+        return data["result"]
 
-adapter=Adapter()
+
+adapter = Adapter()
