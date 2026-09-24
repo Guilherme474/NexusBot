@@ -178,3 +178,25 @@
 #paneConfig #stopWinValueWrap input,
 #paneConfig #stopLossValueWrap input,
 #paneConfig #fixedEntryField .money-wrap input{background:#07111f!important;background-color:#07111f!important}
+
+/* Equal-width Stop controls: R$ | value | % */
+#paneConfig .stop-dual-card .stop-mode-row{
+  display:grid!important;
+  grid-template-columns:1fr 1fr 1fr!important;
+  gap:7px!important;
+  width:100%!important;
+}
+#paneConfig .stop-dual-card .stop-mode-row>button,
+#paneConfig .stop-dual-card .stop-value-center{
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  flex:none!important;
+}
+#paneConfig .stop-dual-card .stop-value-center .money-wrap,
+#paneConfig .stop-dual-card .stop-value-center .percent-wrap,
+#paneConfig .stop-dual-card .stop-value-center input{
+  width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
