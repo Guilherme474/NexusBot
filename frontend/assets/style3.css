@@ -200,3 +200,22 @@
   min-width:0!important;
   box-sizing:border-box!important;
 }
+
+/* Stop value cell: selector already shows the unit, so hide the duplicated unit inside the center cell. */
+#paneConfig #stopWinValueWrap>span,
+#paneConfig #stopLossValueWrap>span,
+#paneConfig #stopWinPercentWrap>span,
+#paneConfig #stopLossPercentWrap>span{display:none!important}
+#paneConfig #stopWinValueWrap input,
+#paneConfig #stopLossValueWrap input,
+#paneConfig #stopWinPercentWrap input,
+#paneConfig #stopLossPercentWrap input{
+  padding:0 6px!important;
+  text-align:center!important;
+  width:100%!important;
+}
+#paneConfig .stop-dual-card .stop-value-center,
+#paneConfig .stop-dual-card .stop-value-center .money-wrap,
+#paneConfig .stop-dual-card .stop-value-center .percent-wrap{
+  overflow:hidden!important;
+}
