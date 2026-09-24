@@ -46,3 +46,6 @@
 #paneConfig .broker-exnova{color:#1682ff;background:rgba(15,54,105,.5);font-size:25px;line-height:1}
 #paneConfig .broker-bullex img{width:27px;height:27px;max-width:none;object-fit:cover;transform:scale(1.12)}
 #paneConfig .broker-credentials-only{margin-top:8px}
+
+/* Live execution clock in the original NEXUS BOT badge position. */
+.nx-scanner-head .nx-live-clock{min-width:76px!important;padding:7px 9px!important;justify-content:center!important;font-variant-numeric:tabular-nums!important;font-size:12px!important;font-weight:900!important;letter-spacing:.055em!important;color:var(--cyan)!important;text-align:center!important;white-space:nowrap!important}
