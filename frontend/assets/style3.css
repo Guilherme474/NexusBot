@@ -219,3 +219,18 @@
 #paneConfig .stop-dual-card .stop-value-center .percent-wrap{
   overflow:hidden!important;
 }
+
+/* Session empty history: centered single state after removing CSV action. */
+#paneSessao .session-history #tabBody:has(.empty),
+#paneSessao .session-history #tabBody:has(.empty-state){
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:100%!important;
+}
+#paneSessao .session-history #tabBody .empty,
+#paneSessao .session-history #tabBody .empty-state{
+  width:100%!important;
+  margin:0 auto!important;
+  text-align:center!important;
+}
