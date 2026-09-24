@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
-<link rel="stylesheet" href="/assets/style3.css?v=20260924.session-icons1">
+<link rel="stylesheet" href="/assets/style3.css?v=20260924.session-icons2">
 </head>
 <body>
   <main class="app">
@@ -85,16 +85,16 @@
   <div class="card-head"><div><div class="card-title">SESSÃO</div></div><button class="btn btn-ghost mini" id="resetSessionBtn" style="margin:0" onclick="resetSession()">ZERAR SESSÃO</button></div>
   <div class="card-body">
     <div class="stats session-summary">
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-balance" aria-hidden="true">▣</span><div class="k">Saldo</div><div class="v" id="balanceStat">R$ 1.000,00</div></div>
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-profit" aria-hidden="true">▥</span><div class="k">Lucro</div><div class="v positive" id="resultStat">R$ 0,00</div><small id="resultPctStat">0,00%</small></div>
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-win" aria-hidden="true">♕</span><div class="k">Wins</div><div class="v" id="winsStat">0</div></div>
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-loss" aria-hidden="true">×</span><div class="k">Loss</div><div class="v" id="lossStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-balance" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h16v12h-16z"/><path d="M6 7.5V5h11v2.5"/><path d="M15.5 11h4v5h-4a2.5 2.5 0 0 1 0-5z"/></svg></span><div class="k">Saldo</div><div class="v" id="balanceStat">R$ 1.000,00</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-profit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 19v-6h3v6zM10.5 19V9h3v10zM16 19V5h3v14z"/></svg></span><div class="k">Lucro</div><div class="v positive" id="resultStat">R$ 0,00</div><small id="resultPctStat">0,00%</small></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-win" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4M12 14v4M8.5 20h7"/></svg></span><div class="k">Wins</div><div class="v" id="winsStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-loss" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span><div class="k">Loss</div><div class="v" id="lossStat">0</div></div>
     </div>
     <div class="progress-wrap"><div class="progress-top"><span id="stopProgressText">Stop Win: R$ 100,00</span><span id="stopLossText">Stop Loss: R$ 70,00</span></div><div class="progress"><div id="sessionProgress"></div></div></div>
     <div class="gale-stats">
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-direct" aria-hidden="true">◎</span><div class="k">Direto</div><div class="v" id="directStat">0</div></div>
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g1" aria-hidden="true">↗</span><div class="k">G1</div><div class="v" id="g1Stat">0</div></div>
-      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g2" aria-hidden="true">↗</span><div class="k">G2</div><div class="v" id="g2Stat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-direct" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M15 9l4-4M16 5h3v3"/></svg></span><div class="k">Direto</div><div class="v" id="directStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g1" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17l5-5 3 3 6-7"/><path d="M14 8h5v5"/></svg></span><div class="k">G1</div><div class="v" id="g1Stat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g2" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17l5-5 3 3 6-7"/><path d="M14 8h5v5"/></svg></span><div class="k">G2</div><div class="v" id="g2Stat">0</div></div>
     </div>
     <section class="session-history">
       <div class="section-line"><div class="card-title">HISTÓRICO</div><span class="status-pill real" id="historyCount">0 entradas</span></div>
