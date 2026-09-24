@@ -152,3 +152,17 @@
   background:linear-gradient(145deg,rgba(12,25,43,.97),rgba(6,15,28,.98))!important;
   background-color:rgb(8,18,32)!important;
 }
+
+/* Inner-control surface normalization: match regular setting inputs instead of the extra-dark legacy surfaces. */
+#paneConfig .stop-dual-card .stop-mode-row>button:not(.active),
+#paneConfig .stop-dual-card .stop-value-center .money-wrap,
+#paneConfig .stop-dual-card .stop-value-center .percent-wrap,
+#paneConfig .stop-dual-card .stop-value-center input,
+#paneConfig .entry-sizing-card .entry-mode-line,
+#paneConfig .entry-sizing-card .entry-mode-line>button:not(.active),
+#paneConfig .entry-sizing-card .entry-mode-value input,
+#paneConfig .entry-sizing-card .entry-mode-value .money-wrap,
+#paneConfig .entry-sizing-card .entry-mode-value .percent-wrap{
+  background:#07111f!important;
+  background-color:#07111f!important;
+}
