@@ -180,7 +180,7 @@
       <small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">Define quantos wins seguidos o BOT deve aguardar após um Loss. E voltar a operar</small>
       <details id="postLossAdvancedInfo" style="margin-top:8px">
         <summary style="font-size:9px">Como funciona o Avançado</summary>
-        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">O modo Avançado aumenta a proteção conforme os LOSS das operações executadas pelo BOT: após o primeiro LOSS, aguarda 1 WIN seguido do NEXUS antes de voltar a operar. Se a operação seguinte do BOT der LOSS, passa a aguardar 2 WINS seguidos; se voltar e der outro LOSS, aguarda 3 WINS seguidos. Se o BOT voltar a operar e der WIN, o nível retorna para 1 no próximo LOSS. Se ocorrer novo LOSS após o nível 3, o ciclo também retorna para 1. O nível máximo é 3 WINS.</small>
+        <small style="display:block;margin-top:8px;color:var(--muted);font-size:8px">No modo Avançado, após o primeiro LOSS do BOT ele aguarda 2 WINS seguidos do NEXUS antes de voltar a operar. Se a próxima operação executada pelo BOT também der LOSS, passa a aguardar 4 WINS. Se houver outro LOSS, aguarda 1 WIN; no LOSS seguinte, aguarda 5 WINS. Se o BOT executar uma operação e obtiver WIN em qualquer etapa, a sequência é reiniciada: no próximo LOSS volta a aguardar 2 WINS. Se completar 2 → 4 → 1 → 5 sem um WIN do BOT, a sequência recomeça em 2.</small>
       </details>
     </div>
     <div class="switch-grid">
