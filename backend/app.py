@@ -225,16 +225,14 @@ def broker10_status():
 
 @app.post("/api/broker/broker10/disconnect")
 async def broker10_disconnect():
-    broker10_adapter.email=None
-    broker10_adapter.password=None
-    broker10_adapter.connected=False
-    broker10_adapter.api=None
-    if broker10_adapter._task:
-        broker10_adapter._task.cancel()
-        broker10_adapter._task=None
+    try:
+        await broker10_adapter.disconnect()
+    except Exception as e:
+        raise HTTPException(503,str(e))
     if adapter is broker10_adapter: _select_adapter("IQ Option")
     return {"ok":True}
 
 frontend=Path(__file__).resolve().parent.parent/"frontend"
 if frontend.is_dir():
     app.mount("/",StaticFiles(directory=str(frontend),html=True),name="frontend")
+
