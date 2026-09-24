@@ -307,7 +307,18 @@ async def _run_signal(item):
         legs.append({"level":level,"amount":value,**result})
         if result["win"]: break
         value=round(value*c.gale_multiplier,2)
-    profit=round(sum(float(x.get("profit",0)) for x in legs),2)
+    # Normalize every leg to NET P/L for the complete operation cycle.
+    # Some broker adapters report a losing leg as profit=0 even though the stake
+    # was debited. A lost entry/Gale must therefore count as -amount.
+    # Winning adapters already return the net profit of that winning leg.
+    leg_profits=[]
+    for x in legs:
+        if bool(x.get("win")):
+            leg_profits.append(float(x.get("profit",0) or 0))
+        else:
+            raw=float(x.get("profit",0) or 0)
+            leg_profits.append(raw if raw<0 else -float(x.get("amount",0) or 0))
+    profit=round(sum(leg_profits),2)
     win=bool(result and result["win"])
     state.day_profit=round(state.day_profit+profit,2)
     balance_after=await _broker_balance()
