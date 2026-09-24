@@ -13,20 +13,6 @@ from typing import Optional
 from iqoptionapi.stable_api import IQ_Option
 
 
-class Broker10API(IQ_Option):
-    HOST = os.getenv("BROKER10_HOST", "api.trade.broker10.com")
-    WS_HOST = os.getenv("BROKER10_WS_HOST", "trade.broker10.com")
-
-    def __init__(self, email, password):
-        # IQ_Option.__init__ invokes __init__ on its transport base explicitly,
-        # so subclassing IQ_Option directly leaves self.api uninitialized.
-        # Instantiate the stable client normally, then reuse its initialized state.
-        base = IQ_Option(email, password)
-        self.__dict__.update(base.__dict__)
-        self.api.https_url = f"https://{self.HOST}/api"
-        self.api.wss_url = f"wss://{self.WS_HOST}/echo/websocket"
-
-
 class Adapter:
     def __init__(self):
         self.api = None
@@ -50,7 +36,11 @@ class Adapter:
         return self.status()
 
     def _connect_sync(self):
-        self.api = Broker10API(self.email, self.password)
+        self.api = IQ_Option(self.email, self.password)
+        # Do not subclass IQ_Option: this package initializes its transport with
+        # explicit base-class calls. Retarget the already initialized client.
+        self.api.api.https_url = f"https://{os.getenv('BROKER10_HOST', 'api.trade.broker10.com')}/api"
+        self.api.api.wss_url = f"wss://{os.getenv('BROKER10_WS_HOST', 'trade.broker10.com')}/echo/websocket"
         ok, reason = self.api.connect()
         if not ok:
             self.connected = False
