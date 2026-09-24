@@ -57,3 +57,7 @@
 /* Exnova selector icon: match the rounded treatment of the other broker icons. */
 #paneConfig .broker-choice-logo.broker-exnova{border-radius:7px!important;overflow:hidden!important;background:#fff!important}
 #paneConfig .broker-choice-logo.broker-exnova img{width:23px!important;height:23px!important;object-fit:cover!important;border-radius:7px!important}
+
+/* Match Exnova logo tile corners to IQ Option and Bullex. */
+#paneConfig .broker-choice-logo.broker-exnova{width:27px!important;height:27px!important;border-radius:7px!important;overflow:hidden!important;background:#fff!important}
+#paneConfig .broker-choice-logo.broker-exnova img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:7px!important;display:block!important}
