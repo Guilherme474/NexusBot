@@ -1,5 +1,6 @@
 """Run with the isolated bridge dependencies; no broker traffic is sent."""
 import asyncio
+import importlib.util
 import os
 import sys
 import threading
@@ -11,6 +12,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "bullex_bridge"), str(ROOT / "backend")]
+if importlib.util.find_spec("bullexapi") is None:
+    raise unittest.SkipTest("Bullex tests require the isolated bridge environment")
 from fastapi.testclient import TestClient
 import bridge
 from bullex_adapter import Adapter
