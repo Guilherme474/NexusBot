@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
-<link rel="stylesheet" href="/assets/style3.css?v=20260924.session-icons2">
+<link rel="stylesheet" href="/assets/style3.css?v=20260924.settings-redesign1">
 </head>
 <body>
   <main class="app">
@@ -106,26 +106,26 @@
   </div>
 </article></div>
 <div id="paneConfig" style="display:none"><article class="card settings-card">
-  <div class="card-head"><div><div class="card-title">AJUSTES DO BOT</div></div></div>
+  <div class="card-head settings-title-head"><div class="settings-title-icon">⚙</div><div><div class="card-title">AJUSTES <span>DO BOT</span></div><div class="settings-subtitle">Configure o seu bot de forma simples e segura</div></div></div>
   <div class="card-body">
     <div class="recovery-level timeframe-level" style="margin-bottom:12px">
-      <label>Mercado de operação</label>
+      <label class="settings-label-icon"><span>◎</span><b>Mercado de operação</b><small>Selecione em qual mercado o bot irá operar</small></label>
       <div class="recovery-segment" id="marketSegment">
-        <button type="button" data-market="MERCADO" onclick="setSignalMarket('MERCADO')">MERCADO</button>
-        <button type="button" data-market="OTC" onclick="setSignalMarket('OTC')">OTC</button>
+        <button type="button" data-market="MERCADO" onclick="setSignalMarket('MERCADO')"><b>MERCADO</b><small>Mercado aberto</small></button>
+        <button type="button" data-market="OTC" onclick="setSignalMarket('OTC')"><b>OTC</b><small>24 horas</small></button>
       </div>
       <input id="signalMarket" type="hidden" value="OTC">
     </div>
     <div class="grid-2 settings-grid">
-      <div class="field"><label for="initialBalance">Saldo inicial</label><div class="money-wrap"><span>R$</span><input id="initialBalance" type="number" min="0" step="10" value="1000"></div></div>
-      <div class="field stop-dual-card"><label>Stop Win</label><div class="stop-mode-row"><button type="button" data-stop="win" data-mode="VALUE" onclick="setStopMode('win','VALUE')">R$</button><div class="stop-value-center"><div class="money-wrap" id="stopWinValueWrap"><span>R$</span><input id="stopWin" type="number" min="0" step="1" value="100"></div><div class="percent-wrap" id="stopWinPercentWrap" style="display:none"><span>%</span><input id="stopWinPercent" type="number" inputmode="decimal" min="0" max="100" step="0.01" value="5"></div></div><button type="button" data-stop="win" data-mode="PERCENT" onclick="setStopMode('win','PERCENT')">%</button></div><input id="stopWinMode" type="hidden" value="VALUE"></div>
-      <div class="field stop-dual-card"><label>Stop Loss</label><div class="stop-mode-row"><button type="button" data-stop="loss" data-mode="VALUE" onclick="setStopMode('loss','VALUE')">R$</button><div class="stop-value-center"><div class="money-wrap" id="stopLossValueWrap"><span>R$</span><input id="stopLoss" type="number" min="0" step="1" value="70"></div><div class="percent-wrap" id="stopLossPercentWrap" style="display:none"><span>%</span><input id="stopLossPercent" type="number" inputmode="decimal" min="0" max="100" step="0.01" value="7"></div></div><button type="button" data-stop="loss" data-mode="PERCENT" onclick="setStopMode('loss','PERCENT')">%</button></div><input id="stopLossMode" type="hidden" value="VALUE"></div>
-      <div class="field"><label for="minPayout">Payout mínimo (%)</label><input id="minPayout" type="number" min="0" step="1" value="80"></div>
-      <div class="field"><label for="galeMultiplier">Multiplicador no Gale</label><input id="galeMultiplier" type="number" min="1" step="0.1" value="2.2"></div>
-      <div class="field"><label for="lossRecoveryPct">Recuperação de perda (%)</label><input id="lossRecoveryPct" type="number" min="0" max="100" step="5" value="0"><small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0% desativa. A próxima entrada tenta recuperar esta parcela do prejuízo acumulado.</small></div>
+      <div class="field"><label for="initialBalance"><span class="field-ico ico-balance">▣</span>Saldo inicial<small>Informe o valor inicial da banca</small></label><div class="money-wrap"><span>R$</span><input id="initialBalance" type="number" min="0" step="10" value="1000"></div></div>
+      <div class="field stop-dual-card"><label><span class="field-ico ico-win">♕</span>Stop Win<small>Valor para encerrar a sessão com lucro</small></label><div class="stop-mode-row"><button type="button" data-stop="win" data-mode="VALUE" onclick="setStopMode('win','VALUE')">R$</button><div class="stop-value-center"><div class="money-wrap" id="stopWinValueWrap"><span>R$</span><input id="stopWin" type="number" min="0" step="1" value="100"></div><div class="percent-wrap" id="stopWinPercentWrap" style="display:none"><span>%</span><input id="stopWinPercent" type="number" inputmode="decimal" min="0" max="100" step="0.01" value="5"></div></div><button type="button" data-stop="win" data-mode="PERCENT" onclick="setStopMode('win','PERCENT')">%</button></div><input id="stopWinMode" type="hidden" value="VALUE"></div>
+      <div class="field stop-dual-card"><label><span class="field-ico ico-loss">×</span>Stop Loss<small>Valor para encerrar a sessão com prejuízo</small></label><div class="stop-mode-row"><button type="button" data-stop="loss" data-mode="VALUE" onclick="setStopMode('loss','VALUE')">R$</button><div class="stop-value-center"><div class="money-wrap" id="stopLossValueWrap"><span>R$</span><input id="stopLoss" type="number" min="0" step="1" value="70"></div><div class="percent-wrap" id="stopLossPercentWrap" style="display:none"><span>%</span><input id="stopLossPercent" type="number" inputmode="decimal" min="0" max="100" step="0.01" value="7"></div></div><button type="button" data-stop="loss" data-mode="PERCENT" onclick="setStopMode('loss','PERCENT')">%</button></div><input id="stopLossMode" type="hidden" value="VALUE"></div>
+      <div class="field"><label for="minPayout"><span class="field-ico ico-payout">%</span>Payout mínimo (%)<small>Operar apenas se o payout for igual ou maior</small></label><input id="minPayout" type="number" min="0" step="1" value="80"></div>
+      <div class="field"><label for="galeMultiplier"><span class="field-ico ico-gale">↗</span>Multiplicador no Gale<small>Define o multiplicador das entradas no gale</small></label><input id="galeMultiplier" type="number" min="1" step="0.1" value="2.2"></div>
+      <div class="field"><label for="lossRecoveryPct"><span class="field-ico ico-recovery">↻</span>Recuperação de perda (%)<small>Percentual do prejuízo a ser recuperado</small></label><input id="lossRecoveryPct" type="number" min="0" max="100" step="5" value="0"><small style="display:block;margin-top:6px;color:var(--muted);font-size:8px">0% desativa. A próxima entrada tenta recuperar esta parcela do prejuízo acumulado.</small></div>
     </div>
     <div class="recovery-level timeframe-level entry-sizing-card" style="margin-top:12px">
-      <label>Tipo de entrada</label>
+      <label class="settings-label-icon"><span>●</span><b>Tipo de entrada</b><small>Define como o valor da entrada será calculado</small></label>
       <div class="entry-mode-line" id="entryModeSegment">
         <button type="button" data-entry-mode="FIXED" onclick="setEntryMode('FIXED')">VALOR FIXO</button>
         <div class="entry-mode-value">
@@ -137,11 +137,11 @@
       <input id="entryMode" type="hidden" value="FIXED">
     </div>
     <div class="recovery-level timeframe-level" style="margin-top:12px">
-      <label>Tempo de Expiração</label>
+      <label class="settings-label-icon"><span>◷</span><b>Tempo de Expiração</b><small>Selecione o tempo de expiração das operações</small></label>
       <div class="recovery-segment" id="timeframeSegment">
-        <button type="button" data-timeframe="M1" onclick="setSignalTimeframe('M1')">M1</button>
-        <button type="button" data-timeframe="M5" onclick="setSignalTimeframe('M5')">M5</button>
-        <button type="button" data-timeframe="AMBOS" onclick="setSignalTimeframe('AMBOS')">M1 + M5</button>
+        <button type="button" data-timeframe="M1" onclick="setSignalTimeframe('M1')"><b>M1</b><small>1 minuto</small></button>
+        <button type="button" data-timeframe="M5" onclick="setSignalTimeframe('M5')"><b>M5</b><small>5 minutos</small></button>
+        <button type="button" data-timeframe="AMBOS" onclick="setSignalTimeframe('AMBOS')"><b>M1 + M5</b><small>Ambos os tempos</small></button>
       </div>
       <input id="signalTimeframe" type="hidden" value="AMBOS">
     </div>
