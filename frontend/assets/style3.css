@@ -72,3 +72,8 @@
 #paneSessao .stat-icon-g1{color:#8a6cff;background:rgba(138,108,255,.13)}
 #paneSessao .stat-icon-g2{color:#ff9d24;background:rgba(255,157,36,.13)}
 #paneSessao .gale-stats .stat-icon{width:30px;height:30px;right:11px;font-size:18px}
+
+/* Exact icon language from the light-mode concept: wallet, bars, trophy, X, target and trend arrows. */
+#paneSessao .stat-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round;display:block}
+#paneSessao .stat-icon-profit svg path{fill:none}
+#paneSessao .gale-stats .stat-icon svg{width:17px;height:17px}
