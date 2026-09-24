@@ -150,3 +150,9 @@ function setMenuAba(a){menuAba=a;renderMenu();$('drawerBody').scrollTop=0;}
 function onCfg(){const ini=Math.max(0,num('initialBalance',0));for(const m of['demo','real'])if(contas[m].trades.length===0)contas[m].initial=ini;salvar();renderTudo();}
 function exportarCSV(){const linhas=[['id','data','conta','origem','par','direcao','horario','expiracao','valor','g1','valor_g1','status','lucro']];const csv=linhas.map(l=>l.join(';')).join('\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`nexus_bot_${diaHoje()}.csv`;document.body.appendChild(a);a.click();a.remove();log('info','Histórico exportado em CSV.');}
 function tick(){processarFila();tickN++;if(tickN%4!==0)return;const t=agora(),c=cfg();if(diaAtual!==diaHoje()){if(autoRealArmado)desarmar('Virada do dia: bot desligado por segurança.',true);contas.demo=novaConta(Math.max(0,num('initialBalance',0)));contas.real=novaConta(Math.max(0,num('initialBalance',0)));diaAtual=diaHoje();sinaisVistos.clear();log('info','Novo dia: sessões reiniciadas.');salvar();renderTudo();}if(tickN%20===0){atualizarConexao().then(()=>{if(conn.falhas>=3){if(autoRealArmado)desarmar('Conexão perdida (3 falhas seguidas): bot desligado.',true);if(autoDemoAtivo){autoDemoAtivo=false;fila=[];log('err','DEMO desligado: conexão perdida (3 falhas seguidas).');renderTudo();}}});}renderNotice();}
+// Navigation bridge for the NEXUS Binary embedded shell.
+window.addEventListener('message',function(e){
+  const d=e&&e.data;if(!d||d.type!=='NEXUS_BOT_NAV')return;
+  if(d.target==='bot')navegarBot();
+  else if(d.target==='sessao'||d.target==='config')navegarAba(d.target);
+});
