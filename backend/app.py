@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from cloud_engine import router as cloud_router, bind_executor, state
 from iq_option.main import adapter as iq_adapter
 from exnova_adapter import adapter as exnova_adapter
+from bullex_adapter import adapter as bullex_adapter
 
 adapter=iq_adapter
 
@@ -46,7 +47,8 @@ class BrokerLogin(BaseModel):
 
 def _select_adapter(broker):
     global adapter
-    adapter=exnova_adapter if str(broker).lower()=="exnova" else iq_adapter
+    name=str(broker).lower()
+    adapter=exnova_adapter if name=="exnova" else bullex_adapter if name=="bullex" else iq_adapter
     bind_executor(adapter)
     return adapter
 
@@ -140,6 +142,43 @@ async def exnova_disconnect():
     if exnova_adapter._task:
         exnova_adapter._task.cancel(); exnova_adapter._task=None
     if adapter is exnova_adapter: _select_adapter("IQ Option")
+    return {"ok":True}
+
+@app.post("/api/broker/bullex/connect")
+async def bullex_connect(body:BrokerLogin):
+    try:
+        bx=_select_adapter("Bullex")
+        result=await bx.connect(body.email,body.password,body.mode)
+        _save_credentials("Bullex",body.email,body.password)
+        return result
+    except Exception as e:
+        raise HTTPException(503,str(e))
+
+@app.post("/api/broker/bullex/reconnect")
+async def bullex_reconnect(mode:Literal["demo","real"]="demo"):
+    saved=_load_credentials("Bullex")
+    if not saved: raise HTTPException(404,"Credenciais da Bullex ainda não foram salvas")
+    try:
+        bx=_select_adapter("Bullex")
+        return await bx.connect(saved["email"],saved["password"],mode)
+    except Exception as e:
+        raise HTTPException(503,str(e))
+
+@app.get("/api/broker/bullex/saved")
+def bullex_saved():
+    saved=_load_credentials("Bullex")
+    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
+
+@app.get("/api/broker/bullex/status")
+def bullex_status():
+    return bullex_adapter.status()
+
+@app.post("/api/broker/bullex/disconnect")
+async def bullex_disconnect():
+    bullex_adapter.email=None; bullex_adapter.password=None; bullex_adapter.connected=False; bullex_adapter.api=None
+    if bullex_adapter._task:
+        bullex_adapter._task.cancel(); bullex_adapter._task=None
+    if adapter is bullex_adapter: _select_adapter("IQ Option")
     return {"ok":True}
 
 frontend=Path(__file__).resolve().parent.parent/"frontend"
