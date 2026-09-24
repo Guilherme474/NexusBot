@@ -62,6 +62,7 @@ class State:
     post_loss_required: int=0
     post_loss_wins: int=0
     post_loss_advanced_level: int=0
+    post_loss_started_at: float=0.0
     nexus_results_seen: set=field(default_factory=set)
     recovery_cycles: int=0
     recovery_chunk: float=0.0
@@ -78,7 +79,7 @@ def _persist_config():
         os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
         tmp=STATE_FILE+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
+            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"post_loss_started_at":state.post_loss_started_at,"post_loss_started_at":state.post_loss_started_at,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
         os.replace(tmp,STATE_FILE)
     except Exception:
         log.exception("CONFIG_PERSIST_ERROR")
@@ -110,6 +111,7 @@ def _restore_config():
             state.post_loss_required=int(data.get("post_loss_required",0) or 0)
             state.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
             state.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
+            state.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
             state.nexus_results_seen=set(data.get("nexus_results_seen") or [])
             state.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
     except Exception:
@@ -167,6 +169,7 @@ def _new_session():
     state.post_loss_required=0
     state.post_loss_wins=0
     state.post_loss_advanced_level=0
+    state.post_loss_started_at=0.0
     state.recovery_cycles=0
     state.recovery_chunk=0.0
     state.recovery_target=None
@@ -191,6 +194,7 @@ def _begin_post_loss_wait():
     state.post_loss_waiting=required>0
     state.post_loss_required=required
     state.post_loss_wins=0
+    state.post_loss_started_at=time.time() if state.post_loss_waiting else 0.0
     if state.post_loss_waiting:
         state.status=f"AGUARDANDO {required} WIN{'S' if required!=1 else ''} DO NEXUS PÓS LOSS"
 
@@ -470,12 +474,26 @@ async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header
     if INGEST_TOKEN and authorization != f"Bearer {INGEST_TOKEN}":
         raise HTTPException(401,"Token de resultado inválido")
     key=str(r.signal_id)
+    # A result only counts as post-loss if its SIGNAL itself happened after the
+    # BOT loss was finalized. This prevents delayed results from older signals
+    # from satisfying the 2-WIN wait immediately after a LOSS.
+    signal_ts=0.0
+    try:
+        parts=key.split("-")
+        ts_ms=next((int(x) for x in parts if x.isdigit() and len(x)>=12),0)
+        signal_ts=ts_ms/1000.0 if ts_ms else 0.0
+    except Exception:
+        signal_ts=0.0
     if key in state.nexus_results_seen:
         return {"ok":True,"duplicate":True}
     state.nexus_results_seen.add(key)
     if not state.post_loss_waiting:
         _persist_config()
         return {"ok":True,"waiting":False}
+    if state.post_loss_started_at and signal_ts and signal_ts<=state.post_loss_started_at:
+        log.warning("POST_LOSS_RESULT_IGNORED_OLD signal_id=%s signal_ts=%s started_at=%s",key,signal_ts,state.post_loss_started_at)
+        _persist_config()
+        return {"ok":True,"ignored":True,"reason":"signal_before_post_loss"}
     if r.market and r.market!=state.config.market:
         return {"ok":True,"ignored":True}
     if r.expiry and state.config.timeframe!="AMBOS" and r.expiry!=state.config.timeframe:
@@ -486,6 +504,7 @@ async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header
             state.post_loss_waiting=False
             state.post_loss_required=0
             state.post_loss_wins=0
+            state.post_loss_started_at=0.0
             state.status="AGUARDANDO SINAL DO NEXUS"
         else:
             state.status=_post_loss_status()
