@@ -166,3 +166,15 @@
   background:#07111f!important;
   background-color:#07111f!important;
 }
+
+/* Scope correction: only the numeric value fields requested use the normalized surface.
+   Restore selector/button surfaces to their previous appearance. */
+#paneConfig .stop-dual-card .stop-mode-row>button:not(.active){background:rgba(8,15,26,.72)!important}
+#paneConfig .entry-sizing-card .entry-mode-line{background:#07111e!important}
+#paneConfig .entry-sizing-card .entry-mode-line>button:not(.active){background:rgba(8,15,26,.72)!important}
+#paneConfig #stopWinValueWrap,
+#paneConfig #stopLossValueWrap,
+#paneConfig #fixedEntryField .money-wrap,
+#paneConfig #stopWinValueWrap input,
+#paneConfig #stopLossValueWrap input,
+#paneConfig #fixedEntryField .money-wrap input{background:#07111f!important;background-color:#07111f!important}
