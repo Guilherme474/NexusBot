@@ -260,9 +260,11 @@ async def _entry_amount(payout):
         base=balance*(c.entry_percent/100)
     base=round(max(.01,base),2)
     if c.loss_recovery_pct<=0 or state.recovery_target is None: return base
-    balance=await _broker_balance()
-    if balance is None: return base
-    deficit=round(max(0.0,state.recovery_target-balance),2)
+    # Recovery sizing is based on the NET deficit still missing from the
+    # saldo-alvo. Do not recalculate it from a broker balance snapshot: account
+    # balance reads can be stale across reconnects/deploys and previously caused
+    # disproportionate entries (e.g. R$ 105 from a R$ 7.50 deficit).
+    deficit=round(max(0.0,float(state.accumulated_loss or 0)),2)
     if deficit<=0:
         state.recovery_target=None; state.recovery_wins_remaining=0
         state.accumulated_loss=0.0; state.recovery_chunk=0.0; state.recovery_cycles=0
@@ -325,15 +327,18 @@ async def _run_signal(item):
     if balance_after is None and balance_before is not None:
         balance_after=round(balance_before+profit,2)
         state.broker_balance=balance_after
-    if c.loss_recovery_pct>0 and balance_after is not None:
-        if state.recovery_target is None:
-            if profit<0 and balance_before is not None:
-                state.recovery_target=round(balance_before,2)
-                state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
-        if state.recovery_target is not None:
-            deficit=round(max(0.0,state.recovery_target-balance_after),2)
-            state.accumulated_loss=deficit
-            if deficit<=0:
+    if c.loss_recovery_pct>0:
+        # Keep the recovery deficit as pure NET P/L distance to the saldo-alvo.
+        # LOSS increases the deficit; WIN reduces it. This is mathematically the
+        # same saldo-alvo rule, without depending on transient broker snapshots.
+        if state.recovery_target is None and profit<0:
+            state.recovery_target=round(balance_before,2) if balance_before is not None else 0.0
+            state.accumulated_loss=round(-profit,2)
+            state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
+            state.recovery_cycles+=1
+        elif state.recovery_target is not None:
+            state.accumulated_loss=round(max(0.0,float(state.accumulated_loss or 0)-profit),2)
+            if state.accumulated_loss<=0:
                 state.recovery_target=None
                 state.recovery_wins_remaining=0
                 state.accumulated_loss=0.0
@@ -347,7 +352,11 @@ async def _run_signal(item):
         else:
             state.accumulated_loss=0.0
     else:
+        state.recovery_target=None
+        state.recovery_wins_remaining=0
         state.accumulated_loss=0.0
+        state.recovery_chunk=0.0
+        state.recovery_cycles=0
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
