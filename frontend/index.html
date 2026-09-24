@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
-<link rel="stylesheet" href="/assets/style3.css?v=20260924.exnova-logo1">
+<link rel="stylesheet" href="/assets/style3.css?v=20260924.session-icons1">
 </head>
 <body>
   <main class="app">
@@ -85,16 +85,16 @@
   <div class="card-head"><div><div class="card-title">SESSÃO</div></div><button class="btn btn-ghost mini" id="resetSessionBtn" style="margin:0" onclick="resetSession()">ZERAR SESSÃO</button></div>
   <div class="card-body">
     <div class="stats session-summary">
-      <div class="stat"><div class="k">Saldo</div><div class="v" id="balanceStat">R$ 1.000,00</div></div>
-      <div class="stat"><div class="k">Lucro</div><div class="v positive" id="resultStat">R$ 0,00</div><small id="resultPctStat">0,00%</small></div>
-      <div class="stat"><div class="k">Wins</div><div class="v" id="winsStat">0</div></div>
-      <div class="stat"><div class="k">Loss</div><div class="v" id="lossStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-balance" aria-hidden="true">▣</span><div class="k">Saldo</div><div class="v" id="balanceStat">R$ 1.000,00</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-profit" aria-hidden="true">▥</span><div class="k">Lucro</div><div class="v positive" id="resultStat">R$ 0,00</div><small id="resultPctStat">0,00%</small></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-win" aria-hidden="true">♕</span><div class="k">Wins</div><div class="v" id="winsStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-loss" aria-hidden="true">×</span><div class="k">Loss</div><div class="v" id="lossStat">0</div></div>
     </div>
     <div class="progress-wrap"><div class="progress-top"><span id="stopProgressText">Stop Win: R$ 100,00</span><span id="stopLossText">Stop Loss: R$ 70,00</span></div><div class="progress"><div id="sessionProgress"></div></div></div>
     <div class="gale-stats">
-      <div class="stat"><div class="k">Direto</div><div class="v" id="directStat">0</div></div>
-      <div class="stat"><div class="k">G1</div><div class="v" id="g1Stat">0</div></div>
-      <div class="stat"><div class="k">G2</div><div class="v" id="g2Stat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-direct" aria-hidden="true">◎</span><div class="k">Direto</div><div class="v" id="directStat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g1" aria-hidden="true">↗</span><div class="k">G1</div><div class="v" id="g1Stat">0</div></div>
+      <div class="stat stat-with-icon"><span class="stat-icon stat-icon-g2" aria-hidden="true">↗</span><div class="k">G2</div><div class="v" id="g2Stat">0</div></div>
     </div>
     <section class="session-history">
       <div class="section-line"><div class="card-title">HISTÓRICO</div><span class="status-pill real" id="historyCount">0 entradas</span></div>
