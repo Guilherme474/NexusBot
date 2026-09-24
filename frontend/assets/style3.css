@@ -237,3 +237,37 @@
 
 /* Session history heading breathing room */
 #paneSessao .session-history .section-line{margin-bottom:12px!important}
+
+/* Selection controls: same flat language as Tempo de Expiração, without neon glow */
+#paneConfig .stop-dual-card .stop-mode-row,
+#paneConfig .entry-sizing-card .entry-mode-line{
+  background:#07111e!important;
+  border:1px solid #203550!important;
+  border-radius:13px!important;
+  padding:4px!important;
+  box-shadow:none!important;
+}
+#paneConfig .stop-dual-card .stop-mode-row>button,
+#paneConfig .entry-sizing-card .entry-mode-line>button{
+  border:0!important;
+  outline:0!important;
+  box-shadow:none!important;
+}
+#paneConfig .stop-dual-card .stop-mode-row>button.active,
+#paneConfig .stop-dual-card .stop-mode-row>button.is-active,
+#paneConfig .stop-dual-card .stop-mode-row>button[aria-pressed="true"],
+#paneConfig .entry-sizing-card .entry-mode-line>button.active,
+#paneConfig .entry-sizing-card .entry-mode-line>button.is-active,
+#paneConfig .entry-sizing-card .entry-mode-line>button[aria-pressed="true"]{
+  background:linear-gradient(135deg,#07536b,#0c345d)!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+#paneConfig .stop-dual-card .stop-value-center,
+#paneConfig .stop-dual-card .stop-value-center .money-wrap,
+#paneConfig .stop-dual-card .stop-value-center .percent-wrap,
+#paneConfig .entry-sizing-card .entry-mode-value,
+#paneConfig .entry-sizing-card .entry-mode-value .money-wrap,
+#paneConfig .entry-sizing-card .entry-mode-value .percent-wrap{
+  box-shadow:none!important;
+}
