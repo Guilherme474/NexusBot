@@ -234,3 +234,6 @@
   margin:0 auto!important;
   text-align:center!important;
 }
+
+/* Session history heading breathing room */
+#paneSessao .session-history .section-line{margin-bottom:12px!important}
