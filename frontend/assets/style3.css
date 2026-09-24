@@ -32,3 +32,17 @@
 
 /* Bullex: crop the source JPG inside the existing broker-logo viewport so its white corner pixels stay outside the visible area. */
 .broker-logo img[alt="Bullex"]{width:24px!important;height:24px!important;max-width:none!important;object-fit:cover!important;object-position:center!important;border-radius:6px!important;clip-path:inset(2px round 5px)!important;transform:scale(1.12)!important}
+
+/* Compact broker selector: visual-only improvement, preserves Ajustes layout. */
+#paneConfig .broker-select-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
+#paneConfig .broker-choice-row{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:7px}
+#paneConfig .broker-choice{min-width:0;height:58px;padding:6px 3px;border:1px solid rgba(153,183,255,.18);border-radius:11px;background:rgba(8,15,26,.72);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:8px;font-weight:900;letter-spacing:.03em}
+#paneConfig .broker-choice.active{color:var(--text);border-color:rgba(0,229,255,.78);background:linear-gradient(135deg,rgba(0,229,255,.25),rgba(0,113,180,.25));box-shadow:0 0 0 1px rgba(0,229,255,.12),0 0 15px rgba(0,229,255,.12)}
+#paneConfig .broker-choice-logo{width:23px;height:23px;display:flex;align-items:center;justify-content:center;border-radius:7px;overflow:hidden}
+#paneConfig .broker-choice-logo img{width:100%;height:100%;object-fit:cover}
+#paneConfig .broker-iq{background:#f47b20;gap:2px;align-items:flex-end;padding:5px;box-sizing:border-box}
+#paneConfig .broker-iq i{display:block;width:3px;background:#fff;border-radius:2px}
+#paneConfig .broker-iq i:nth-child(1){height:7px}#paneConfig .broker-iq i:nth-child(2){height:11px}#paneConfig .broker-iq i:nth-child(3){height:15px}
+#paneConfig .broker-exnova{color:#1682ff;background:rgba(15,54,105,.5);font-size:25px;line-height:1}
+#paneConfig .broker-bullex img{width:27px;height:27px;max-width:none;object-fit:cover;transform:scale(1.12)}
+#paneConfig .broker-credentials-only{margin-top:8px}
