@@ -18,9 +18,11 @@ class Broker10API(IQ_Option):
     WS_HOST = os.getenv("BROKER10_WS_HOST", "trade.broker10.com")
 
     def __init__(self, email, password):
-        super().__init__(email, password)
-        # iqoptionapi builds these URLs from iqoption.com in IQ_Option.__init__.
-        # Broker10 exposes the same QuadCode protocol on its own branded hosts.
+        # IQ_Option.__init__ invokes __init__ on its transport base explicitly,
+        # so subclassing IQ_Option directly leaves self.api uninitialized.
+        # Instantiate the stable client normally, then reuse its initialized state.
+        base = IQ_Option(email, password)
+        self.__dict__.update(base.__dict__)
         self.api.https_url = f"https://{self.HOST}/api"
         self.api.wss_url = f"wss://{self.WS_HOST}/echo/websocket"
 
