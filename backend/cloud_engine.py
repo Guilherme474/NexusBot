@@ -181,9 +181,9 @@ def _post_loss_required_after_loss():
     if mode=="W1": return 1
     if mode=="W2": return 2
     if mode=="W3": return 3
-    # ADVANCED sequence after executed BOT losses: 2 -> 2 -> 1, repeating.
+    # ADVANCED sequence after executed BOT losses: 2 -> 4 -> 6, repeating.
     # Any executed BOT WIN resets the sequence, so the next LOSS starts at 2 again.
-    sequence=(2,2,1)
+    sequence=(2,4,6)
     index=max(0,int(state.post_loss_advanced_level or 0))
     required=sequence[index % len(sequence)]
     state.post_loss_advanced_level=(index+1) % len(sequence)
