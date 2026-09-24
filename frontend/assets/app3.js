@@ -1,5 +1,5 @@
 // ---------- 3) Corretora (adaptador) ----------
-const BROKER_ADAPTERS=Object.freeze({'IQ Option':{id:'iqoption',implemented:true,transport:'backend'},'Exnova':{id:'exnova',implemented:true,transport:'backend'},'Avalon':{id:'avalon',implemented:false,transport:'backend'},'Shiver Broker':{id:'shiver',implemented:false,transport:'backend'},'Bullex':{id:'bullex',implemented:false,transport:'backend'},'Broker 10':{id:'broker10',implemented:false,transport:'backend'}});
+const BROKER_ADAPTERS=Object.freeze({'IQ Option':{id:'iqoption',implemented:true,transport:'backend'},'Exnova':{id:'exnova',implemented:true,transport:'backend'},'Avalon':{id:'avalon',implemented:false,transport:'backend'},'Shiver Broker':{id:'shiver',implemented:false,transport:'backend'},'Bullex':{id:'bullex',implemented:true,transport:'backend'},'Broker 10':{id:'broker10',implemented:false,transport:'backend'}});
 const IQ_ADAPTER_BASE=String(globalThis.NEXUS_IQ_ADAPTER_URL||'').replace(/\/$/,'');
 let brokerSessionMode=null;
 function brokerAdapterSelecionado(){const nome=$('brokerSelect')?.value||'';return BROKER_ADAPTERS[nome]||null;}
