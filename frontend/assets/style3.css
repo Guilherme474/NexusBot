@@ -135,3 +135,13 @@
 #paneConfig .card-body>.recovery-level:first-child .recovery-segment{margin-top:6px!important}
 #paneConfig .card-body>.recovery-level:first-child .recovery-segment button{min-height:38px!important}
 #paneConfig .entry-sizing-card{margin-top:9px!important}
+
+/* Settings consistency: same card surface and icon language used in Session. */
+#paneConfig .field.stop-dual-card{background:linear-gradient(145deg,rgba(12,25,43,.97),rgba(6,15,28,.98))!important}
+#paneConfig .field-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round;display:block}
+#paneConfig .ico-balance{color:#19a8ff!important;background:rgba(25,168,255,.13)!important}
+#paneConfig .ico-win{color:#25dc8d!important;background:rgba(37,220,141,.13)!important}
+#paneConfig .ico-loss{color:#ff5c67!important;background:rgba(255,92,103,.13)!important}
+#paneConfig .ico-payout{color:#ff9d24!important;background:rgba(255,157,36,.13)!important}
+#paneConfig .ico-gale{color:#8a6cff!important;background:rgba(138,108,255,.13)!important}
+#paneConfig .ico-recovery{color:#25dc8d!important;background:rgba(37,220,141,.13)!important}
