@@ -273,9 +273,10 @@ async def _entry_amount(payout):
         state.accumulated_loss=0.0; state.recovery_chunk=0.0; state.recovery_cycles=0
         _persist_config()
         return base
-    remaining=max(1,state.recovery_wins_remaining or _recovery_steps(c.loss_recovery_pct))
-    desired_profit=deficit/remaining
-    recovery_amount=desired_profit/max(.01,float(payout or 0))
+    # Recovery percentage defines the ENTRY VALUE taken from the current
+    # net deficit, not the desired net profit after payout.
+    # Example: deficit R$10 -> 100% = R$10 entry; 50% = R$5 entry.
+    recovery_amount=deficit*(float(c.loss_recovery_pct)/100.0)
     return round(max(base,recovery_amount),2)
 
 async def _run_signal(item):
