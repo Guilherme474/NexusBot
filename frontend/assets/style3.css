@@ -49,3 +49,7 @@
 
 /* Live execution clock in the original NEXUS BOT badge position. */
 .nx-scanner-head .nx-live-clock{min-width:76px!important;padding:7px 9px!important;justify-content:center!important;font-variant-numeric:tabular-nums!important;font-size:12px!important;font-weight:900!important;letter-spacing:.055em!important;color:var(--cyan)!important;text-align:center!important;white-space:nowrap!important}
+
+/* Official Exnova artwork inside the compact broker selector. */
+#paneConfig .broker-exnova{background:transparent!important;font-size:0!important;width:31px!important;height:23px!important;overflow:visible!important}
+#paneConfig .broker-exnova img{width:31px!important;height:23px!important;max-width:none!important;object-fit:contain!important;display:block!important}
