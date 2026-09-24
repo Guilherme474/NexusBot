@@ -9,7 +9,6 @@ from cloud_engine import router as cloud_router, bind_executor, state
 from iq_option.main import adapter as iq_adapter
 from exnova_adapter import adapter as exnova_adapter
 from bullex_adapter import adapter as bullex_adapter
-from broker10_adapter import adapter as broker10_adapter
 
 adapter=iq_adapter
 
@@ -49,7 +48,7 @@ class BrokerLogin(BaseModel):
 def _select_adapter(broker):
     global adapter
     name=str(broker).lower()
-    adapter=exnova_adapter if name=="exnova" else bullex_adapter if name=="bullex" else broker10_adapter if name in ("broker10","broker 10") else iq_adapter
+    adapter=exnova_adapter if name=="exnova" else bullex_adapter if name=="bullex" else iq_adapter
     bind_executor(adapter)
     return adapter
 
@@ -73,7 +72,8 @@ def health():
 @app.post("/api/broker/iqoption/connect")
 async def broker_connect(body:BrokerLogin):
     try:
-        result=await adapter.connect(body.email,body.password,body.mode)
+        iq=_select_adapter("IQ Option")
+        result=await iq.connect(body.email,body.password,body.mode)
         _save_credentials('IQ Option',body.email,body.password)
         return result
     except Exception as e:
@@ -84,7 +84,8 @@ async def broker_reconnect(mode:Literal["demo","real"]="demo"):
     saved=_load_credentials("IQ Option")
     if not saved: raise HTTPException(404,"Credenciais da IQ Option ainda não foram salvas")
     try:
-        return await adapter.connect(saved["email"],saved["password"],mode)
+        iq=_select_adapter("IQ Option")
+        return await iq.connect(saved["email"],saved["password"],mode)
     except Exception as e:
         raise HTTPException(503,str(e))
 
@@ -95,17 +96,21 @@ def broker_saved():
 
 @app.get("/api/broker/iqoption/status")
 def broker_status():
-    return adapter.status()
+    result=iq_adapter.status()
+    if adapter is not iq_adapter:
+        result={**result,"connected":False}
+    return result
 
 @app.post("/api/broker/iqoption/disconnect")
 async def broker_disconnect():
-    adapter.email=None
-    adapter.password=None
-    adapter.connected=False
-    adapter.api=None
-    if adapter._task:
-        adapter._task.cancel()
-        adapter._task=None
+    iq_adapter.email=None
+    iq_adapter.password=None
+    iq_adapter.connected=False
+    iq_adapter.api=None
+    if iq_adapter._task:
+        iq_adapter._task.cancel()
+        iq_adapter._task=None
+    if adapter is iq_adapter: bind_executor(iq_adapter)
     return {"ok":True}
 
 @app.post("/api/broker/exnova/connect")
@@ -187,49 +192,6 @@ async def bullex_disconnect():
     except Exception as e:
         raise HTTPException(503,str(e))
     if adapter is bullex_adapter: _select_adapter("IQ Option")
-    return {"ok":True}
-
-@app.post("/api/broker/broker10/connect")
-async def broker10_connect(body:BrokerLogin):
-    try:
-        b10=broker10_adapter
-        result=await b10.connect(body.email,body.password,body.mode)
-        _save_credentials("Broker 10",body.email,body.password)
-        _select_adapter("Broker 10")
-        return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.post("/api/broker/broker10/reconnect")
-async def broker10_reconnect(mode:Literal["demo","real"]="demo"):
-    saved=_load_credentials("Broker 10")
-    if not saved: raise HTTPException(404,"Credenciais da Broker 10 ainda não foram salvas")
-    try:
-        result=await broker10_adapter.connect(saved["email"],saved["password"],mode)
-        _select_adapter("Broker 10")
-        return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.get("/api/broker/broker10/saved")
-def broker10_saved():
-    saved=_load_credentials("Broker 10")
-    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
-
-@app.get("/api/broker/broker10/status")
-def broker10_status():
-    result=broker10_adapter.status()
-    if adapter is not broker10_adapter:
-        result={**result,"connected":False}
-    return result
-
-@app.post("/api/broker/broker10/disconnect")
-async def broker10_disconnect():
-    try:
-        await broker10_adapter.disconnect()
-    except Exception as e:
-        raise HTTPException(503,str(e))
-    if adapter is broker10_adapter: _select_adapter("IQ Option")
     return {"ok":True}
 
 frontend=Path(__file__).resolve().parent.parent/"frontend"
