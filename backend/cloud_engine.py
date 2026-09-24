@@ -178,11 +178,14 @@ def _post_loss_required_after_loss():
     if mode=="W1": return 1
     if mode=="W2": return 2
     if mode=="W3": return 3
-    # ADVANCED: only executed BOT results change the level.
-    # 0 -> first LOSS waits 1; 1 -> next executed LOSS waits 2;
-    # 2 -> next waits 3; 3 -> next executed LOSS cycles back to 1.
-    state.post_loss_advanced_level=(state.post_loss_advanced_level % 3)+1
-    return state.post_loss_advanced_level
+    # ADVANCED sequence after consecutive executed BOT losses:
+    # first LOSS -> wait 2 NEXUS wins; next LOSS -> 4; next -> 1; next -> 5.
+    # Any executed BOT WIN resets the sequence, so the next LOSS waits 2 again.
+    sequence=(2,4,1,5)
+    index=max(0,int(state.post_loss_advanced_level or 0))
+    required=sequence[index % len(sequence)]
+    state.post_loss_advanced_level=(index+1) % len(sequence)
+    return required
 
 def _begin_post_loss_wait():
     required=_post_loss_required_after_loss()
