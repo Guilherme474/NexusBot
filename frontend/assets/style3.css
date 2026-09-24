@@ -145,3 +145,10 @@
 #paneConfig .ico-payout{color:#ff9d24!important;background:rgba(255,157,36,.13)!important}
 #paneConfig .ico-gale{color:#8a6cff!important;background:rgba(138,108,255,.13)!important}
 #paneConfig .ico-recovery{color:#25dc8d!important;background:rgba(37,220,141,.13)!important}
+
+/* Final surface normalization requested: Stop Win, Stop Loss and Entry Type use the same card background as the other settings. */
+#paneConfig .settings-grid>.field.stop-dual-card,
+#paneConfig .entry-sizing-card{
+  background:linear-gradient(145deg,rgba(12,25,43,.97),rgba(6,15,28,.98))!important;
+  background-color:rgb(8,18,32)!important;
+}
