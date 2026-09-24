@@ -61,3 +61,14 @@
 /* Match Exnova logo tile corners to IQ Option and Bullex. */
 #paneConfig .broker-choice-logo.broker-exnova{width:27px!important;height:27px!important;border-radius:7px!important;overflow:hidden!important;background:#fff!important}
 #paneConfig .broker-choice-logo.broker-exnova img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:7px!important;display:block!important}
+
+/* Session metric icons — keeps the current dark layout and adds the visual cues from the light mockup. */
+#paneSessao .stat-with-icon{position:relative;padding-right:52px!important}
+#paneSessao .stat-icon{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;line-height:1}
+#paneSessao .stat-icon-balance{color:#19a8ff;background:rgba(25,168,255,.13)}
+#paneSessao .stat-icon-profit,#paneSessao .stat-icon-win{color:#25dc8d;background:rgba(37,220,141,.13)}
+#paneSessao .stat-icon-loss{color:#ff5c67;background:rgba(255,92,103,.13);font-size:27px;font-weight:500}
+#paneSessao .stat-icon-direct{color:#22a7ff;background:rgba(34,167,255,.13)}
+#paneSessao .stat-icon-g1{color:#8a6cff;background:rgba(138,108,255,.13)}
+#paneSessao .stat-icon-g2{color:#ff9d24;background:rgba(255,157,36,.13)}
+#paneSessao .gale-stats .stat-icon{width:30px;height:30px;right:11px;font-size:18px}
