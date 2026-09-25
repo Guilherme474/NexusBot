@@ -536,6 +536,13 @@ async def start(body:StartRequest=StartRequest()):
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     ensure_worker()
     if state.config.mode=="real":
+        # Toda ativação REAL consulta o saldo atual da corretora antes de ligar.
+        # Isso atualiza o painel mesmo após operações manuais, sem zerar a sessão,
+        # lucro, recuperação, stops ou histórico quando ela estiver sendo continuada.
+        live_balance=await _broker_balance()
+        if live_balance is None or live_balance < 0:
+            raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+        state.broker_balance=round(float(live_balance),2)
         if state.session_status in ("PAUSED","RECOVERY_LIMIT") and state.history:
             if body.action=="auto":
                 raise HTTPException(409,"SESSION_DECISION_REQUIRED")
