@@ -131,16 +131,22 @@ async function toggleBotExecutor(){
 }
 async function setMode(m){if(m===modo)return;const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();salvar();renderTudo();}
 function closeResetSessionModal(){const m=$('resetSessionModal');if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true');}}
-function resetSession(){if(modo!=='demo')return;const m=$('resetSessionModal');if(m){m.classList.add('open');m.setAttribute('aria-hidden','false');}}
+function resetSession(){const m=$('resetSessionModal');if(m){m.classList.add('open');m.setAttribute('aria-hidden','false');}}
 async function confirmResetSession(){
-  if(modo!=='demo')return;
   closeResetSessionModal();
   try{
-    await adapterFetch('/api/session/reset-demo',{method:'POST',timeout:7000});
-    contas.demo=novaConta(Math.max(0,num('initialBalance',0)));
-    autoDemoAtivo=false;fila=[];
-    log('info','Sessão DEMO zerada.');
-    await syncCloudBotState();
+    if(modo==='real'){
+      const r=await adapterFetch('/api/session/reset-real',{method:'POST',timeout:7000});
+      autoRealArmado=false;fila=[];
+      if(Number.isFinite(Number(r?.broker_balance)))contas.real.initial=Number(r.broker_balance);
+      log('info','Sessão REAL zerada. Novo saldo inicial: '+brl(Number(r?.broker_balance||0))+'.');
+    }else{
+      await adapterFetch('/api/session/reset-demo',{method:'POST',timeout:7000});
+      contas.demo=novaConta(Math.max(0,num('initialBalance',0)));
+      autoDemoAtivo=false;fila=[];
+      log('info','Sessão DEMO zerada.');
+    }
+    salvar();await syncCloudBotState();
   }catch(e){alert(e.message);}
 }
 function setAba(a){abaAtual=a;renderTabs();}
