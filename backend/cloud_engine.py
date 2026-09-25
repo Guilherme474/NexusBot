@@ -572,7 +572,7 @@ async def stop():
 @router.post("/session/reset-demo")
 async def reset_demo_session():
     if state.config.mode!="demo":
-        raise HTTPException(403,"Zerar sessão está disponível somente em DEMO")
+        raise HTTPException(403,"Zerar sessão DEMO está disponível somente em DEMO")
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO"):
         raise HTTPException(409,"Aguarde a operação atual terminar")
     state.enabled=False
@@ -580,6 +580,27 @@ async def reset_demo_session():
     state.status="BOT DESATIVADO"
     _persist_config()
     return {"ok":True}
+
+@router.post("/session/reset-real")
+async def reset_real_session():
+    if state.config.mode!="real":
+        raise HTTPException(403,"Zerar sessão REAL está disponível somente em REAL")
+    if state.enabled:
+        raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO"):
+        raise HTTPException(409,"Aguarde a operação atual terminar")
+    _archive_current_session("ENCERRADA_MANUALMENTE")
+    current_balance=await _broker_balance()
+    if current_balance is None or current_balance < 0:
+        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+    _new_session()
+    state.broker_balance=round(float(current_balance),2)
+    # Fica pausada até o usuário ativar o BOT. Ao ativar, esta mesma sessão
+    # começa com o saldo real capturado no reset; desligar/ligar depois não zera.
+    state.session_status="PAUSED"
+    state.status="BOT DESATIVADO"
+    _persist_config()
+    return {"ok":True,"broker_balance":state.broker_balance,"session_id":state.session_id}
 
 async def _refresh_panel_balance(executor,api,session_id,balance,execution):
     # Only the panel uses this cache. Order sizing still calls _broker_balance().
