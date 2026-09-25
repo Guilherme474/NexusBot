@@ -12,7 +12,13 @@ function conferido(id){const t=contas.real.trades.find(x=>x.id===id);if(!t)retur
 function toggleAutoReal(el){if(el&&!el.checked){desarmar('Bot automático desligado.');return;}if(modo!=='real'){if(el)el.checked=false;alert('Mude para o MODO REAL para ligar o bot automático.');return;}const g=verificarGates('real',{manual:true});if(g&&g.fatal){if(el)el.checked=false;alert(g.motivo);return;}armar();}
 function armar(){autoRealArmado=true;avisoBot='';fila=[];const c=cfg();log('ok',`Bot automático LIGADO: entrada ${brl(c.entryAmount)}, Stop Win ${brl(c.stopWin)}, Stop Loss ${brl(c.stopLoss)}.`);bip('ok');renderTudo();}
 function desarmar(motivo,alerta=false){autoRealArmado=false;fila=[];avisoBot=motivo||'';if(motivo)log(alerta?'err':'info',motivo);if(alerta)bip('alerta');renderTudo();}
-async function syncCloudBotState(){
+let cloudStatePromise=null;
+function syncCloudBotState(){
+  if(cloudStatePromise)return cloudStatePromise;
+  cloudStatePromise=readCloudBotState().finally(()=>{cloudStatePromise=null;});
+  return cloudStatePromise;
+}
+async function readCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
     cloudStatus=s;
@@ -140,8 +146,8 @@ async function confirmResetSession(){
 function setAba(a){abaAtual=a;renderTabs();}
 let menuAba='sessao';
 function renderMenu(){for(const[id,a]of[['paneSessao','sessao'],['paneConfig','config']])$(id).style.display=menuAba===a?'block':'none';for(const[id,a]of[['navSessao','sessao'],['navAjustes','config']]){const el=$(id);if(el)el.classList.toggle('active',menuAba===a);}const nb=$('navBot');if(nb)nb.classList.remove('active');}
-function navegarBot(){fecharMenu();for(const id of['navSessao','navRegistros','navAjustes']){const el=$(id);if(el)el.classList.remove('active');}const nb=$('navBot');if(nb)nb.classList.add('active');}
-function navegarAba(a){menuAba=a;renderMenu();$('drawer').classList.add('show');travarScroll(true);const db=$('drawerBody');if(db)db.scrollTop=0;}
+function navegarBot(){fecharMenu();for(const id of['navSessao','navRegistros','navAjustes']){const el=$(id);if(el)el.classList.remove('active');}const nb=$('navBot');if(nb)nb.classList.add('active');void syncCloudBotState();}
+function navegarAba(a){menuAba=a;renderMenu();$('drawer').classList.add('show');travarScroll(true);const db=$('drawerBody');if(db)db.scrollTop=0;void syncCloudBotState();}
 function travarScroll(v){const b=document.body;if(b&&b.style)b.style.overflow=v?'hidden':'';}
 function abrirMenu(aba){if(aba)menuAba=aba;renderMenu();$('drawer').classList.add('show');travarScroll(true);}
 function fecharMenu(){$('drawer').classList.remove('show');travarScroll(false);}
@@ -155,4 +161,5 @@ window.addEventListener('message',function(e){
   const d=e&&e.data;if(!d||d.type!=='NEXUS_BOT_NAV')return;
   if(d.target==='bot')navegarBot();
   else if(d.target==='sessao'||d.target==='config')navegarAba(d.target);
+  else if(d.target==='refresh')void syncCloudBotState();
 });

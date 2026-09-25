@@ -73,6 +73,8 @@ class State:
 
 state=State()
 _executor=None
+_balance_refresh_task=None
+_balance_refresh_at=0.0
 
 def _persist_config():
     try:
@@ -570,19 +572,36 @@ async def reset_demo_session():
     _persist_config()
     return {"ok":True}
 
+async def _refresh_panel_balance(executor,api,session_id,balance,execution):
+    # Only the panel uses this cache. Order sizing still calls _broker_balance().
+    try:
+        value=round(float(await asyncio.to_thread(api.get_balance)),2)
+        if (_executor is not executor or getattr(executor,"api",None) is not api
+                or getattr(executor,"mode","real")!="real" or state.config.mode!="real"
+                or not state.enabled or state.session_id!=session_id
+                or state.broker_balance!=balance or state.execution is not execution):
+            return
+        if value>=0 and value!=state.broker_balance:
+            state.broker_balance=value
+            _persist_config()
+    except Exception as exc:
+        log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
+
+def _schedule_panel_balance_refresh():
+    global _balance_refresh_task,_balance_refresh_at
+    if state.config.mode!="real" or not state.enabled or _executor is None:return
+    if _balance_refresh_task is not None and not _balance_refresh_task.done():return
+    if time.monotonic()-_balance_refresh_at<5:return
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO"):return
+    api=getattr(_executor,"api",None)
+    if getattr(_executor,"mode","real")!="real" or not callable(getattr(api,"get_balance",None)):return
+    _balance_refresh_at=time.monotonic()
+    _balance_refresh_task=asyncio.create_task(_refresh_panel_balance(
+        _executor,api,state.session_id,state.broker_balance,state.execution))
+
 @router.get("/state")
 async def get_state():
-    if state.config.mode=="real" and state.enabled and _executor is not None:
-        try:
-            api=getattr(_executor,"api",None)
-            getter=getattr(api,"get_balance",None)
-            if callable(getter):
-                current_balance=round(float(await asyncio.to_thread(getter)),2)
-                if current_balance>=0 and current_balance!=state.broker_balance:
-                    state.broker_balance=current_balance
-                    _persist_config()
-        except Exception as exc:
-            log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
+    _schedule_panel_balance_refresh()
     return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker_balance":state.broker_balance,"status":state.status,"config":state.config,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
