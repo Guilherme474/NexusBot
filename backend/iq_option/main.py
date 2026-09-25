@@ -1,4 +1,4 @@
-import asyncio, logging, os, time
+import asyncio, logging, math, os, time
 from typing import Literal, Optional
 
 try:
@@ -12,6 +12,8 @@ class Adapter:
         self.connected=False; self.last_error=None; self.last_ok=0.0
         self._task=None; self._lock=asyncio.Lock()
         self.execution={"stage":"IDLE","ts":time.time()}
+        self._binary_catalog={}
+        self._binary_quotes={}
 
     async def connect(self,email:str,password:str,mode:str="demo"):
         if IQ_Option is None: raise RuntimeError("iqoptionapi não instalada")
@@ -24,6 +26,8 @@ class Adapter:
         return self.status()
 
     def _connect_sync(self):
+        self._binary_catalog={}
+        self._binary_quotes={}
         self.api=IQ_Option(self.email,self.password)
         ok,reason=self.api.connect()
         if not ok:
@@ -75,6 +79,7 @@ class Adapter:
     def _sync_binary_assets(self):
         # get_all_profit already fetched this catalog. Reuse it instead of
         # starting another potentially blocking discovery at the entry time.
+        self._binary_catalog={}
         connection=getattr(self.api,"api",None)
         response=getattr(connection,"api_option_init_all_result",None)
         if not isinstance(response,dict) or response.get("isSuccessful") is not True:
@@ -95,7 +100,60 @@ class Adapter:
                 except (TypeError,ValueError): continue
                 if active_id<=0: continue
                 code=self._asset_code(name.split(".",1)[-1])
-                if code: actives[code]=active_id
+                if code:
+                    actives[code]=active_id
+                    self._binary_catalog.setdefault(kind,{})[code]=(active_id,entry)
+
+    def _binary_candidates(self,asset:str):
+        code=self._asset_code(asset)
+        candidates=[code]
+        # Regular options may be listed as EURUSD-op. Only accept that exact
+        # alias from the live catalog; never strip OTC or substitute a pair.
+        if not code.endswith(("-OTC","-OP")):
+            candidates.append(code+"-OP")
+        return candidates
+
+    def _binary_payout(self,asset:str,profits):
+        code=self._asset_code(asset)
+        normalized={self._asset_code(name): value for name,value in (profits or {}).items()}
+        candidates=self._binary_candidates(code)
+        diagnostics={}
+        self._binary_quotes[code]=None
+        for candidate in candidates:
+            item=normalized.get(candidate,{})
+            if not isinstance(item,dict): item={}
+            catalog_entry=self._binary_catalog.get("turbo",{}).get(candidate)
+            active_id,entry=catalog_entry if catalog_entry else (None,{})
+            available=entry.get("enabled") is not False and entry.get("is_suspended") is not True
+            try: payout=float(item.get("turbo",0) or 0)
+            except (TypeError,ValueError): payout=0.0
+            diagnostics[candidate]={"turbo":item.get("turbo"),"binary":item.get("binary"),
+                                    "active_id":active_id,"available":available}
+            # stable_api.buy uses turbo for the Bot's M1/M5 entries. A binary
+            # (long expiry) payout must not authorize a turbo order.
+            if catalog_entry and available and math.isfinite(payout) and 0<payout<=1:
+                self._binary_quotes[code]=(self.api,getattr(self.api,"api",None),self.mode,candidate,active_id)
+                logging.getLogger("nexus.iqoption").warning(
+                    "IQ_PAYOUT asset=%s resolved=%s active_id=%s product=turbo payout=%.4f",
+                    code,candidate,active_id,payout)
+                return payout
+        logging.getLogger("nexus.iqoption").warning(
+            "IQ_PAYOUT_UNAVAILABLE asset=%s product=turbo candidates=%s",code,diagnostics)
+        return 0.0
+
+    def _resolve_binary_asset(self,asset:str,expiration:int):
+        code=self._asset_code(asset)
+        quote=self._binary_quotes.get(code)
+        if quote is None:
+            raise RuntimeError(f"Ativo {asset} não suportado ou sem payout Binária confirmado para M1/M5")
+        api,connection,mode,resolved,active_id=quote
+        if api is not self.api or connection is not getattr(self.api,"api",None) or mode!=self.mode:
+            raise RuntimeError("Sessão da corretora mudou após a consulta do payout; aguarde o próximo sinal")
+        if int(expiration) not in (1,5):
+            raise RuntimeError("Payout Binária consultado apenas para expiração M1/M5")
+        if self.api.get_all_ACTIVES_OPCODE().get(resolved)!=active_id:
+            raise RuntimeError("Identificador do ativo mudou após a consulta do payout; aguarde o próximo sinal")
+        return self._resolve_asset(resolved)
 
     def _resolve_asset(self,asset:str):
         code=self._asset_code(asset)
@@ -116,10 +174,15 @@ class Adapter:
         if "digital" in kind:
             data=await asyncio.to_thread(self.api.get_digital_current_profit,asset,1)
             return max(0,float(data or 0)/100)
-        profits=await asyncio.to_thread(self.api.get_all_profit)
+        self._binary_quotes[asset]=None
+        api=self.api
+        connection=getattr(api,"api",None)
+        mode=self.mode
+        profits=await asyncio.to_thread(api.get_all_profit)
+        if api is not self.api or connection is not getattr(self.api,"api",None) or mode!=self.mode:
+            raise RuntimeError("Sessão da corretora mudou durante a consulta do payout; aguarde o próximo sinal")
         self._sync_binary_assets()
-        item=(profits or {}).get(asset,{})
-        return max(0,float(item.get("turbo",item.get("binary",0)) or 0))
+        return self._binary_payout(asset,profits)
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         raw_asset=asset
@@ -133,7 +196,7 @@ class Adapter:
                 self.mode=mode
             kind=str(operation_type).lower()
             if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
-            asset=self._resolve_asset(asset)
+            asset=self._resolve_asset(asset) if "digital" in kind else self._resolve_binary_asset(asset,expiration)
             self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode)
             if "digital" in kind:
                 result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)

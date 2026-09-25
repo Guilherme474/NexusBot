@@ -35,6 +35,8 @@ class BrokerStub:
         self.calls = []
         self.orders = []
         self.accept_order = True
+        self.profits = {"CHFJPY-OTC": {"turbo": .82}, "EURCHF-OTC": {"turbo": .82},
+                        "EURUSD": {"turbo": .82}, "EURUSD-OTC": {"turbo": .82}}
 
     def check_connect(self):
         return True
@@ -46,8 +48,7 @@ class BrokerStub:
         # iqoptionapi.get_all_profit leaves its init response on this attribute.
         self.calls.append("get_all_profit")
         self.api.api_option_init_all_result = copy.deepcopy(self.catalog)
-        return {"CHFJPY-OTC": {"turbo": .82}, "EURCHF-OTC": {"turbo": .82},
-                "EURUSD": {"turbo": .82}, "EURUSD-OTC": {"turbo": .82}}
+        return copy.deepcopy(self.profits)
 
     def update_ACTIVES_OPCODE(self):
         raise AssertionError("Order path must not launch additional asset discovery")
@@ -113,6 +114,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
         adapter, broker = self.adapter(catalog({"EURUSD": 90004, "EURUSD-OTC": 90005}))
         await adapter.payout("EUR/USD-OTC")
         await self.order(adapter, "EUR/USD-OTC")
+        await adapter.payout("EUR/USD")
         await self.order(adapter, "EUR/USD")
         self.assertEqual([x["active_id"] for x in broker.orders], [90005, 90004])
 
@@ -122,6 +124,119 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "não suportado"):
             await self.order(adapter, "EUR/USD-OTC")
         self.assertEqual(broker.orders, [])
+
+    async def test_regular_alias_payout_and_order_use_same_live_id_for_m1_and_m5(self):
+        for expiration in (1, 5):
+            adapter, broker = self.adapter(catalog({"EURUSD": 1, "EURUSD-op": 90010}))
+            broker.profits = {"EURUSD": {"turbo": 0},
+                              "EURUSD-op": {"turbo": .85, "binary": .87}}
+            self.assertEqual(await adapter.payout("EUR/USD"), .85)
+            await adapter.order_and_result("demo", "EUR/USD", "call", 2, expiration)
+            self.assertEqual(broker.orders, [{"active_id": 90010, "asset": "EURUSD-OP",
+                                           "amount": 2, "direction": "call", "expiration": expiration}])
+            self.assertEqual(broker.calls, ["get_all_profit"])
+
+    async def test_case_and_slash_variants_match_regular_alias(self):
+        adapter, broker = self.adapter(catalog({"EURUSD-op": 90011}))
+        broker.profits = {"eurusd-op": {"turbo": .85}}
+        self.assertEqual(await adapter.payout(" eur/usd-OP "), .85)
+        await self.order(adapter, "EUR/USD-op")
+        self.assertEqual(broker.orders[0]["active_id"], 90011)
+
+    async def test_valid_exact_regular_asset_is_preferred_over_alias(self):
+        adapter, broker = self.adapter(catalog({"EURUSD": 90012, "EURUSD-op": 90013}))
+        broker.profits = {"EURUSD": {"turbo": .82}, "EURUSD-op": {"turbo": .85}}
+        self.assertEqual(await adapter.payout("EUR/USD"), .82)
+        await self.order(adapter, "EUR/USD")
+        self.assertEqual(broker.orders[0]["active_id"], 90012)
+
+    async def test_regular_never_uses_otc_quote(self):
+        adapter, broker = self.adapter(catalog({"EURUSD-OTC": 90014}))
+        broker.profits = {"EURUSD-OTC": {"turbo": .95}}
+        self.assertEqual(await adapter.payout("EUR/USD"), 0)
+        with self.assertRaisesRegex(RuntimeError, "sem payout"):
+            await self.order(adapter, "EUR/USD")
+        self.assertEqual(broker.orders, [])
+
+    async def test_long_expiry_binary_quote_does_not_authorize_turbo_order(self):
+        for quote in ({"turbo": 0, "binary": .87}, {"binary": .87}):
+            adapter, broker = self.adapter(catalog({"EURUSD-op": 90015}))
+            broker.profits = {"EURUSD-op": quote}
+            self.assertEqual(await adapter.payout("EUR/USD"), 0)
+            with self.assertRaisesRegex(RuntimeError, "sem payout"):
+                await self.order(adapter, "EUR/USD")
+            self.assertEqual(broker.orders, [])
+
+    async def test_suspended_or_disabled_asset_cannot_supply_quote(self):
+        for status in ({"enabled": False}, {"is_suspended": True}):
+            response = catalog({"EURUSD-op": 90016})
+            response["result"]["turbo"]["actives"]["90016"].update(status)
+            adapter, broker = self.adapter(response)
+            broker.profits = {"EURUSD-op": {"turbo": .85}}
+            self.assertEqual(await adapter.payout("EUR/USD"), 0)
+            with self.assertRaisesRegex(RuntimeError, "sem payout"):
+                await self.order(adapter, "EUR/USD")
+            self.assertEqual(broker.orders, [])
+
+    async def test_alias_requires_fresh_catalog_even_if_static_id_exists(self):
+        adapter, broker = self.adapter(catalog({}))
+        broker.actives["EURUSD-OP"] = 90017
+        broker.profits = {"EURUSD-op": {"turbo": .85}}
+        self.assertEqual(await adapter.payout("EUR/USD"), 0)
+        with self.assertRaisesRegex(RuntimeError, "sem payout"):
+            await self.order(adapter, "EUR/USD")
+        self.assertEqual(broker.orders, [])
+
+    async def test_invalid_payouts_cannot_authorize_an_order(self):
+        for payout in (None, "invalid", float("nan"), float("inf"), -1, 85):
+            adapter, broker = self.adapter(catalog({"EURUSD-op": 90018}))
+            broker.profits = {"EURUSD-op": {"turbo": payout}}
+            self.assertEqual(await adapter.payout("EUR/USD"), 0)
+            with self.assertRaisesRegex(RuntimeError, "sem payout"):
+                await self.order(adapter, "EUR/USD")
+            self.assertEqual(broker.orders, [])
+
+    async def test_new_failed_quote_clears_previous_alias(self):
+        adapter, broker = self.adapter(catalog({"EURUSD-op": 90019}))
+        broker.profits = {"EURUSD-op": {"turbo": .85}}
+        self.assertEqual(await adapter.payout("EUR/USD"), .85)
+        broker.profits = {}
+        self.assertEqual(await adapter.payout("EUR/USD"), 0)
+        with self.assertRaisesRegex(RuntimeError, "sem payout"):
+            await self.order(adapter, "EUR/USD")
+        self.assertEqual(broker.orders, [])
+
+    async def test_quote_cannot_cross_session_mode_or_active_id_change(self):
+        for change in ("connection", "mode", "id"):
+            adapter, broker = self.adapter(catalog({"EURUSD-op": 90020}))
+            broker.profits = {"EURUSD-op": {"turbo": .85}}
+            self.assertEqual(await adapter.payout("EUR/USD"), .85)
+            if change == "connection": broker.api = types.SimpleNamespace()
+            elif change == "mode": adapter.mode = "real"
+            else: broker.actives["EURUSD-OP"] = 90021
+            with patch.dict("os.environ", {"NEXUS_ENABLE_REAL": "true"}):
+                with self.assertRaisesRegex(RuntimeError, "mudou"):
+                    await self.order(adapter, "EUR/USD", mode=adapter.mode)
+            self.assertEqual(broker.orders, [])
+
+    async def test_alias_order_rejection_is_not_retried_on_classic_asset(self):
+        adapter, broker = self.adapter(catalog({"EURUSD": 1, "EURUSD-op": 90022}))
+        broker.profits = {"EURUSD-op": {"turbo": .85}}
+        broker.accept_order = False
+        await adapter.payout("EUR/USD")
+        with self.assertRaisesRegex(RuntimeError, "market is closed"):
+            await self.order(adapter, "EUR/USD")
+        self.assertEqual(len(broker.orders), 1)
+        self.assertEqual(broker.orders[0]["active_id"], 90022)
+
+    async def test_gale_uses_the_same_resolved_asset(self):
+        adapter, broker = self.adapter(catalog({"EURUSD-op": 90023}))
+        broker.profits = {"EURUSD-op": {"turbo": .85}}
+        await adapter.payout("EUR/USD")
+        for amount in (2, 4, 8):
+            await adapter.order_and_result("demo", "EUR/USD", "call", amount, 5)
+        self.assertEqual([order["amount"] for order in broker.orders], [2, 4, 8])
+        self.assertEqual([order["active_id"] for order in broker.orders], [90023]*3)
 
     async def test_uses_the_same_live_dictionary_as_library_buy(self):
         adapter, broker = self.adapter(catalog({"CHFJPY-OTC": 90006}))
