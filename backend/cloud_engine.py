@@ -240,16 +240,22 @@ async def _push_stop(kind):
 
 async def _broker_balance():
     if _executor is None: return None
-    api=getattr(_executor,"api",None)
-    getter=getattr(api,"get_balance",None)
-    if not callable(getter): return None
     try:
+        # Garanta que a sessão da corretora esteja no mesmo modo selecionado
+        # no NEXUS antes de consultar o saldo. Sem isso, uma conexão ainda em
+        # PRACTICE pode devolver o saldo DEMO mesmo com o Bot configurado REAL.
+        ensure=getattr(_executor,"ensure_connected",None)
+        if callable(ensure):
+            await ensure(state.config.mode)
+        api=getattr(_executor,"api",None)
+        getter=getattr(api,"get_balance",None)
+        if not callable(getter): return None
         value=round(float(await asyncio.to_thread(getter)),2)
         if value>=0:
             state.broker_balance=value
             return value
     except Exception as exc:
-        log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
+        log.warning("BROKER_BALANCE_READ_FAILED mode=%s %s",state.config.mode,exc)
     return None
 
 def _recovery_steps(pct):
