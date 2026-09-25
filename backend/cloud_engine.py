@@ -522,6 +522,15 @@ async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header
 class StartRequest(BaseModel):
     action: Literal["auto","continue","new"]="auto"
 
+async def _new_real_session_with_live_balance():
+    # A nova sessão REAL sempre nasce do saldo atual da corretora.
+    # Não reutiliza o saldo-base/cached balance da sessão anterior.
+    current_balance=round(float(await _broker_balance()),2)
+    if current_balance < 0:
+        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+    _new_session()
+    state.broker_balance=current_balance
+
 @router.post("/start")
 async def start(body:StartRequest=StartRequest()):
     if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
@@ -532,15 +541,15 @@ async def start(body:StartRequest=StartRequest()):
                 raise HTTPException(409,"SESSION_DECISION_REQUIRED")
             if body.action=="new":
                 _archive_current_session("ENCERRADA_MANUALMENTE")
-                _new_session()
+                await _new_real_session_with_live_balance()
             else:
                 state.session_status="ACTIVE"
         elif state.session_status in ("STOP_WIN","STOP_LOSS"):
             if body.action!="new":
                 raise HTTPException(409,"NEW_SESSION_CONFIRMATION_REQUIRED")
-            _new_session()
+            await _new_real_session_with_live_balance()
         elif not state.session_id:
-            _new_session()
+            await _new_real_session_with_live_balance()
         else:
             state.session_status="ACTIVE"
     elif not state.session_id:
