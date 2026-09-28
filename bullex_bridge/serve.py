@@ -12,5 +12,5 @@ if __name__ == "__main__":
         family=socket.AF_INET6,
         dualstack_ipv6=True,
     )
-    server = uvicorn.Server(uvicorn.Config("bridge:app", log_level="info"))
+    server = uvicorn.Server(uvicorn.Config("coordinator:app", log_level="info"))
     asyncio.run(server.serve(sockets=[listener]))

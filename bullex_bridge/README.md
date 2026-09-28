@@ -12,13 +12,17 @@ initializer before installation. Both imports are checked during the build.
 
 Bridge variables: PORT=8080, BULLEX_BRIDGE_TOKEN (random shared secret),
 NEXUS_ENABLE_REAL (reference to the main service's existing setting).
+Optional BULLEX_MAX_ACCOUNTS caps simultaneous account worker processes (8 by
+default). Size the service and cap together after measuring memory in staging.
 Main variables: BULLEX_BRIDGE_URL referencing the bridge's private domain on
 port 8080; BULLEX_BRIDGE_TOKEN referencing the bridge's secret.
 
-/health tests process startup. Authenticated /status confirms private
-connectivity; connected becomes true only after broker login succeeds.
-All account and order endpoints require the shared token. The bridge has no
-public domain and never writes login credentials to disk.
+/health reports isolation=process-per-account. The v3 gateway forwards
+authenticated `/v3/accounts/<sha256(uid)>/{status,connect,disconnect,balance,
+payout,order}` to a dedicated subprocess over a private Unix socket. Each
+worker still uses the pinned global-state SDK, isolated from other workers.
+The Bot derives the account hash exclusively from its verified Firebase UID.
+The bridge has no public domain and never writes login credentials to disk.
 
 Build: `docker build -t nexus-bullex bullex_bridge`.
 Tests require a separate environment with bridge dependencies, the repaired
@@ -30,3 +34,5 @@ Orders use one POST with a unique request ID followed by result polling.
 If confirmation is lost, check the broker history; never automatically
 resubmit an entry. Recent request IDs are kept in memory for 24 hours;
 after a restart an unknown ID is an error, not permission to resend.
+Do not deploy the v3 bridge by itself: the current Bot uses global routes, and
+the paired Bot revision uses v3 routes that do not exist in the old bridge.

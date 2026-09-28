@@ -13,6 +13,6 @@ RUN git clone https://github.com/CassDs/bullexapi.git /tmp/bullex-source \
     && pip install --no-cache-dir --no-deps . \
     && cd /app && rm -rf /tmp/bullex-source \
     && python -c "from bullexapi.stable_api import Bullex; from bullexapi.http.login import Login; import websocket; assert websocket.__version__ == '1.8.0'"
-COPY bridge.py transport.py serve.py ./
-RUN python -c "import bridge; assert bridge.app"
+COPY bridge.py transport.py coordinator.py serve.py ./
+RUN python -c "import bridge, coordinator; assert bridge.app and coordinator.app"
 CMD ["python", "serve.py"]
