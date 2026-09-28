@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -101,8 +102,11 @@ async def authorize_user(request:Request, call_next):
     if not path.startswith("/api/") or path in ("/api/signal","/api/nexus-result","/api/push/public-key"):
         return await call_next(request)
     try:
-        uid=await authenticated_uid(request.headers.get("authorization"))
+        uid,expires_at=await authenticated_uid(request.headers.get("authorization"))
         with use_user(uid):
+            state.auth_until=min(float(expires_at),time.time()+60)
+            if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
+                state.status="AGUARDANDO SINAL DO NEXUS"
             _bootstrap_user()
             response=await call_next(request)
         response.headers["Cache-Control"]="no-store"

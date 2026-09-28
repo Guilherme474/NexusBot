@@ -46,7 +46,7 @@ def _download_certs():
 
 
 def verify_id_token(token):
-    """Return the signed UID; never trust an ID supplied by a browser body."""
+    """Return the signed UID and expiry; never trust browser-supplied IDs."""
     if not isinstance(token, str) or len(token) > 8192:
         raise ValueError("invalid token")
     head, body, sig = token.split(".")
@@ -67,7 +67,7 @@ def verify_id_token(token):
     cert = x509.load_pem_x509_certificate(pem.encode())
     signature = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
     cert.public_key().verify(signature, f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
-    return uid
+    return uid, int(claims["exp"])
 
 
 def _check_access(token, uid):
@@ -86,7 +86,7 @@ async def authenticated_uid(authorization):
         raise HTTPException(401, "Login NEXUS necessário")
     token = authorization[7:].strip()
     try:
-        uid = await asyncio.to_thread(verify_id_token, token)
+        uid, expires_at = await asyncio.to_thread(verify_id_token, token)
         key = hashlib.sha256(token.encode()).hexdigest()
         if time.time() >= _access_cache.get(key, 0):
             if not await asyncio.to_thread(_check_access, token, uid):
@@ -97,7 +97,7 @@ async def authenticated_uid(authorization):
             for k, until in list(_access_cache.items()):
                 if until < now:
                     _access_cache.pop(k, None)
-        return uid
+        return uid, expires_at
     except HTTPException:
         raise
     except urllib.error.HTTPError as exc:

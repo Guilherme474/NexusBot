@@ -84,6 +84,7 @@ class State:
     adapters: dict=field(default_factory=dict)
     balance_refresh_task: Optional[asyncio.Task]=None
     balance_refresh_at: float=0.0
+    auth_until: float=0.0  # In-memory lease; a restart must revalidate the account.
 
 _current_uid=ContextVar("nexus_bot_uid", default=None)
 user_states={}
@@ -374,6 +375,9 @@ async def _entry_amount(payout):
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
     if not state.enabled: return
+    if time.time()>=state.auth_until:
+        state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+        return
     if state.post_loss_waiting:
         state.status=_post_loss_status()
         log.info("SIGNAL_SKIPPED_POST_LOSS required=%s wins=%s", state.post_loss_required, state.post_loss_wins)
@@ -520,7 +524,7 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
     queued=0
     for uid in tuple(user_states):
         with use_user(uid):
-            if state.enabled and state.executor is not None:
+            if state.enabled and state.executor is not None and time.time()<state.auth_until:
                 try:
                     decision=await _receive_signal_for_user(s)
                     queued+=int(bool(decision.get("queued")))

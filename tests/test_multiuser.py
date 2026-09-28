@@ -198,3 +198,24 @@ def test_gale_and_stop_are_per_account(identities):
                           "expiry":"M5","market":"OTC","signal_id":"bob-win"})
         time.sleep(.55)
         assert client.get("/api/state",headers=req(token,"bob")).json()["day_profit"]==1.6
+
+
+def test_restart_waits_for_fresh_nexus_access_before_new_orders(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        client.post("/api/broker/iqoption/connect",headers=req(token,"alice"),
+                    json={"email":"alice@example.test","password":"secret","mode":"demo"})
+        client.post("/api/start",headers=req(token,"alice"))
+        with engine.use_user("alice"):
+            engine.state.auth_until=0  # A restarted process has no validated browser session.
+        signal={"pair":"EURUSD-OTC","direction":"CALL","time":"12:00",
+                "expiry":"M1","market":"OTC","signal_id":"without-access"}
+        response=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},json=signal)
+        assert response.json()["queued_users"]==0
+        assert orders==[]
+        client.get("/api/state",headers=req(token,"alice"))
+        signal["signal_id"]="with-access"
+        response=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},json=signal)
+        assert response.json()["queued_users"]==1
+        time.sleep(.55)
+        assert len(orders)==1
