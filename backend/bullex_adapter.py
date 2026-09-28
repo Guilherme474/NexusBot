@@ -1,5 +1,6 @@
 """HTTP adapter: Bullex's websocket 1.8 runs in its own service."""
 import asyncio
+import hashlib
 import os
 import time
 import uuid
@@ -8,13 +9,19 @@ import requests
 
 
 class Bridge:
+    def __init__(self, uid):
+        if not uid:
+            raise ValueError("Identidade NEXUS obrigatória na Bullex")
+        self.account = hashlib.sha256(uid.encode()).hexdigest()
+
     def call(self, method, path, *, payload=None, params=None, timeout=12):
         url = os.getenv("BULLEX_BRIDGE_URL", "").rstrip("/")
         token = os.getenv("BULLEX_BRIDGE_TOKEN", "")
         if not url or not token:
             raise RuntimeError("Serviço Bullex ainda não configurado")
         try:
-            response = requests.request(method, url + path, json=payload, params=params,
+            response = requests.request(method, url + "/v3/accounts/" + self.account + path,
+                                        json=payload, params=params,
                                         headers={"Authorization": f"Bearer {token}"},
                                         timeout=(3, timeout))
         except requests.RequestException as exc:
@@ -32,8 +39,8 @@ class Bridge:
 
 
 class Adapter:
-    def __init__(self):
-        self.api = Bridge()
+    def __init__(self, uid):
+        self.api = Bridge(uid)
         self.email = self.password = None
         self.mode = "demo"
         self.connected = False
@@ -138,5 +145,3 @@ class Adapter:
             raise RuntimeError(data.get("error") or "Resultado Bullex não confirmado")
         return data["result"]
 
-
-adapter = Adapter()

@@ -13,6 +13,26 @@ function toggleAutoReal(el){if(el&&!el.checked){desarmar('Bot automático deslig
 function armar(){autoRealArmado=true;avisoBot='';fila=[];const c=cfg();log('ok',`Bot automático LIGADO: entrada ${brl(c.entryAmount)}, Stop Win ${brl(c.stopWin)}, Stop Loss ${brl(c.stopLoss)}.`);bip('ok');renderTudo();}
 function desarmar(motivo,alerta=false){autoRealArmado=false;fila=[];avisoBot=motivo||'';if(motivo)log(alerta?'err':'info',motivo);if(alerta)bip('alerta');renderTudo();}
 let cloudStatePromise=null;
+let cloudConfigHydratedUid=null;
+function hydrateCloudConfig(s){
+  if(!globalThis.NEXUS_BOT_UID||cloudConfigHydratedUid===globalThis.NEXUS_BOT_UID||!s?.config)return;
+  const c=s.config,values={
+    brokerSelect:s.broker||'IQ Option',signalMarket:c.market,signalTimeframe:c.timeframe,
+    entryAmount:c.entry_amount,entryMode:c.entry_mode,entryPercent:c.entry_percent,
+    galeMultiplier:c.gale_multiplier,recoveryLevel:c.gale_level,lossRecoveryPct:c.loss_recovery_pct,
+    stopWin:c.stop_win,stopLoss:c.stop_loss,stopWinMode:c.stop_win_mode||'VALUE',
+    stopLossMode:c.stop_loss_mode||'VALUE',stopWinPercent:c.stop_win_percent||0,
+    stopLossPercent:c.stop_loss_percent||0,initialBalance:c.initial_balance||1000,
+    minPayout:c.min_payout,postLossMode:c.post_loss_mode,maxRecoveryCycles:c.max_recovery_cycles
+  };
+  for(const [id,value] of Object.entries(values))if($(id)&&value!==undefined)$(id).value=value;
+  modo=c.mode;
+  renderBrokerChoices();
+  cloudConfigHydratedUid=globalThis.NEXUS_BOT_UID;
+  void adapterFetch('/api/broker/'+({'IQ Option':'iqoption','Exnova':'exnova','Bullex':'bullex'}[s.broker]||'iqoption')+'/saved',{timeout:5000})
+    .then(x=>{if(x?.email&&$('brokerEmail'))$('brokerEmail').value=x.email;}).catch(()=>{});
+  salvar();
+}
 function syncCloudBotState(){
   if(cloudStatePromise)return cloudStatePromise;
   cloudStatePromise=readCloudBotState().finally(()=>{cloudStatePromise=null;});
@@ -21,6 +41,7 @@ function syncCloudBotState(){
 async function readCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
+    hydrateCloudConfig(s);
     cloudStatus=s;
     cloudSessions=Array.isArray(s?.sessions)?s.sessions:[];
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
@@ -57,7 +78,9 @@ async function enviarConfigCloud(){
     mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,
     entry_amount:c.entryAmount,entry_mode:c.entryMode,entry_percent:c.entryPercent,min_payout:c.minPayout,gale_level:c.recoveryLevel,
     gale_multiplier:c.galeMultiplier,loss_recovery_pct:c.lossRecoveryPct,
-    stop_win:c.stopWin,stop_loss:c.stopLoss,post_loss_mode:c.postLossMode,max_recovery_cycles:c.maxRecoveryCycles
+    stop_win:c.stopWin,stop_loss:c.stopLoss,stop_win_mode:c.stopWinMode,stop_loss_mode:c.stopLossMode,
+    stop_win_percent:c.stopWinPercent,stop_loss_percent:c.stopLossPercent,initial_balance:Math.max(0,num('initialBalance',1000)),
+    post_loss_mode:c.postLossMode,max_recovery_cycles:c.maxRecoveryCycles
   },timeout:7000});
 }
 async function salvarConfiguracoesCloud(){

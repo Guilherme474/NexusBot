@@ -1,200 +1,333 @@
+"""NEXUS Bot API: one authenticated Firebase account per runtime and vault."""
+import asyncio
+import json
+import os
+import time
 from pathlib import Path
-import os, json
-from cryptography.fernet import Fernet, InvalidToken
 from typing import Literal
-from fastapi import FastAPI, HTTPException
+
+from cryptography.fernet import Fernet
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from cloud_engine import router as cloud_router, bind_executor, state
-from iq_option.main import adapter as iq_adapter
-from exnova_adapter import adapter as exnova_adapter
-from bullex_adapter import adapter as bullex_adapter
+from pydantic import BaseModel, Field
 
-adapter=iq_adapter
+import cloud_engine
+from cloud_engine import (router as cloud_router, bind_executor, current_state,
+                          ensure_worker, load_all_states, state, use_user, user_dir, user_states,
+                          _persist_config)
+from iq_option.main import Adapter as IQAdapter
+from exnova_adapter import Adapter as ExnovaAdapter
+from bullex_adapter import Adapter as BullexAdapter
+from nexus_auth import authenticated_uid, exchange_refresh_token
 
-app=FastAPI(title="NEXUS BOT Cloud",version="11.6")
+app=FastAPI(title="NEXUS BOT Cloud", version="12.0")
 app.include_router(cloud_router)
-bind_executor(adapter)
+LEGACY_CREDENTIALS_FILE=Path(os.getenv("NEXUS_CREDENTIALS_FILE", "/tmp/nexus_broker_credentials.enc"))
+CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
+BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
+         "bullex":("Bullex",BullexAdapter)}
+_restoration_task=None
 
-CREDENTIALS_FILE=Path(os.getenv('NEXUS_CREDENTIALS_FILE','/tmp/nexus_broker_credentials.enc'))
-CREDENTIALS_KEY=os.getenv('NEXUS_CREDENTIALS_KEY','').encode()
 
 def _cipher():
-    if not CREDENTIALS_KEY: raise RuntimeError('Cofre de credenciais não configurado')
-    return Fernet(CREDENTIALS_KEY)
+    if not CREDENTIALS_KEY:
+        raise HTTPException(503, "Cofre de credenciais não configurado")
+    try:
+        return Fernet(CREDENTIALS_KEY)
+    except ValueError as exc:
+        raise HTTPException(503, "Cofre de credenciais inválido") from exc
+
+
+def _vault_path():
+    return Path(user_dir(current_state().uid)) / "credentials.enc"
+
+
+def _cloud_session_path():
+    return Path(user_dir(current_state().uid)) / "cloud_session.enc"
+
+
+def _load_cloud_session():
+    path=_cloud_session_path()
+    if not path.exists(): return None
+    try:
+        data=json.loads(_cipher().decrypt(path.read_bytes()))
+        if data.get("uid")!=state.uid or not isinstance(data.get("refresh_token"),str):
+            raise ValueError("NEXUS session owner mismatch")
+        return data["refresh_token"]
+    except Exception as exc:
+        raise HTTPException(503,"Sessão NEXUS salva indisponível; execução bloqueada") from exc
+
+
+def _save_cloud_session(refresh_token):
+    path=_cloud_session_path()
+    path.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+    tmp=path.with_suffix(".tmp")
+    try:
+        payload=json.dumps({"uid":state.uid,"refresh_token":refresh_token}).encode()
+        with open(tmp,"wb") as fh:
+            os.chmod(tmp,0o600)
+            fh.write(_cipher().encrypt(payload))
+            fh.flush(); os.fsync(fh.fileno())
+        os.replace(tmp,path)
+    except Exception as exc:
+        raise HTTPException(503,"Falha ao salvar a sessão NEXUS") from exc
+
+
+async def _validate_cloud_session(uid):
+    with use_user(uid):
+        refresh_token=_load_cloud_session()
+        if not refresh_token: return False
+        new_token,expiry=await exchange_refresh_token(refresh_token,uid)
+        if new_token!=refresh_token:
+            _save_cloud_session(new_token)
+        state.auth_until=min(float(expiry),time.time()+60)
+        if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
+            state.status="AGUARDANDO SINAL DO NEXUS"
+        return True
+
+
+cloud_engine.AUTH_VALIDATOR=_validate_cloud_session
+
 
 def _credential_store():
-    if not CREDENTIALS_FILE.exists(): return {}
+    path=_vault_path()
+    if not path.exists():
+        return {}
     try:
-        return json.loads(_cipher().decrypt(CREDENTIALS_FILE.read_bytes()).decode())
-    except (InvalidToken,ValueError,json.JSONDecodeError): return {}
+        data=json.loads(_cipher().decrypt(path.read_bytes()).decode())
+        if not isinstance(data,dict):
+            raise ValueError("invalid credential store")
+        return data
+    except Exception as exc:
+        raise HTTPException(503, "Credenciais salvas indisponíveis; acesso bloqueado") from exc
+
 
 def _save_credentials(broker,email,password):
-    CREDENTIALS_FILE.parent.mkdir(parents=True,exist_ok=True)
+    path=_vault_path()
     store=_credential_store()
     store[broker]={"email":email,"password":password}
-    tmp=CREDENTIALS_FILE.with_suffix(".tmp")
-    tmp.write_bytes(_cipher().encrypt(json.dumps(store).encode()))
-    os.replace(tmp,CREDENTIALS_FILE)
+    path.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+    tmp=path.with_suffix(".tmp")
+    try:
+        with open(tmp,"wb") as fh:
+            os.chmod(tmp,0o600)
+            fh.write(_cipher().encrypt(json.dumps(store).encode()))
+            fh.flush(); os.fsync(fh.fileno())
+        os.replace(tmp,path)
+    except Exception as exc:
+        raise HTTPException(503, "Falha ao salvar credenciais") from exc
+
 
 def _load_credentials(broker):
     return _credential_store().get(broker)
 
-class BrokerLogin(BaseModel):
-    email: str
-    password: str
-    mode: Literal["demo","real"]="demo"
 
-def _select_adapter(broker):
-    global adapter
-    name=str(broker).lower()
-    adapter=exnova_adapter if name=="exnova" else bullex_adapter if name=="bullex" else iq_adapter
-    bind_executor(adapter)
-    return adapter
+def _selected_adapter(broker):
+    key=next((k for k,(name,_) in BROKERS.items() if name==broker),None)
+    if key is None:
+        raise HTTPException(404, "Corretora indisponível")
+    if key not in state.adapters:
+        state.adapters[key]=BROKERS[key][1](state.uid) if key=="bullex" else BROKERS[key][1]()
+        saved=_load_credentials(broker)
+        if saved:
+            state.adapters[key].email=saved.get("email")
+            state.adapters[key].password=saved.get("password")
+            state.adapters[key].mode=state.config.mode
+    return state.adapters[key]
+
+
+def _bootstrap_user():
+    bind_executor(_selected_adapter(state.broker))
+
+
+@app.middleware("http")
+async def authorize_user(request:Request, call_next):
+    path=request.url.path
+    if not path.startswith("/api/") or path in ("/api/signal","/api/nexus-result","/api/push/public-key"):
+        return await call_next(request)
+    try:
+        uid,expires_at=await authenticated_uid(request.headers.get("authorization"))
+        with use_user(uid):
+            state.auth_until=min(float(expires_at),time.time()+60)
+            if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
+                state.status="AGUARDANDO SINAL DO NEXUS"
+            _bootstrap_user()
+            response=await call_next(request)
+        response.headers["Cache-Control"]="no-store"
+        return response
+    except HTTPException as exc:
+        return JSONResponse({"detail":exc.detail},status_code=exc.status_code,headers={"Cache-Control":"no-store"})
+
+
+async def _reconnect_user(uid):
+    with use_user(uid):
+        try:
+            async with state.auth_lock:
+                authorized=await _validate_cloud_session(uid)
+            if not authorized:
+                state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+                return
+        except Exception:
+            # An identity-provider outage must not silently change the user's
+            # persisted ON/OFF choice. Signal admission still fails closed.
+            state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+            return
+        try:
+            _bootstrap_user()
+            if state.enabled:
+                if state.executor is None or not getattr(state.executor,"email",None):
+                    raise RuntimeError("Corretora sem credenciais salvas")
+                await state.executor.ensure_connected(state.config.mode)
+                ensure_worker()
+        except Exception:
+            state.status="RECONEXÃO FALHOU • confira a corretora"
+
 
 @app.on_event("startup")
-async def restore_broker_session():
-    saved=_load_credentials("IQ Option")
-    if not saved: return
-    _select_adapter("IQ Option")
-    adapter.email=saved.get("email")
-    adapter.password=saved.get("password")
-    adapter.mode=state.config.mode
-    try:
-        await adapter.ensure_connected(state.config.mode)
-    except Exception as e:
-        adapter.last_error=str(e)
+async def restore_users():
+    # Legacy global files remain where they are: ownership cannot be proved.
+    _cipher()  # Refuse to start an unencrypted multiuser service.
+    load_all_states()
+    async def reconnect_enabled():
+        limit=asyncio.Semaphore(8)
+        async def one(uid):
+            async with limit:
+                await _reconnect_user(uid)
+        await asyncio.gather(*(one(uid) for uid,st in tuple(user_states.items()) if st.enabled))
+    global _restoration_task
+    _restoration_task=asyncio.create_task(reconnect_enabled())
+
+
+@app.on_event("shutdown")
+async def stop_restoration():
+    if _restoration_task and not _restoration_task.done():
+        _restoration_task.cancel()
+        try:
+            await _restoration_task
+        except asyncio.CancelledError:
+            pass
+
 
 @app.get("/health")
 def health():
-    return {"ok":True,"service":"NEXUS BOT Cloud","broker":adapter.status()}
+    return {"ok":True,"service":"NEXUS BOT Cloud"}
 
-@app.post("/api/broker/iqoption/connect")
-async def broker_connect(body:BrokerLogin):
+
+@app.get("/api/auth/me")
+def auth_me():
+    return {"ok":True,"uid":state.uid,"cloud_session":bool(_load_cloud_session())}
+
+
+class CloudSession(BaseModel):
+    refresh_token: str=Field(min_length=20,max_length=4096)
+
+
+@app.post("/api/auth/cloud-session")
+async def register_cloud_session(body:CloudSession):
+    # The API middleware has already checked this request's signed UID and
+    # Binary entitlement. The supplied refresh token must independently match.
+    async with state.auth_lock:
+        refreshed,expiry=await exchange_refresh_token(body.refresh_token,state.uid)
+        _save_cloud_session(refreshed)
+        state.auth_until=min(float(expiry),time.time()+60)
+    return {"ok":True,"cloud_session":True}
+
+
+class BrokerLogin(BaseModel):
+    email: str=Field(min_length=3,max_length=320)
+    password: str=Field(min_length=1,max_length=1024)
+    mode: Literal["demo","real"]="demo"
+
+
+def _broker_name(code):
+    if code not in BROKERS:
+        raise HTTPException(404,"Corretora indisponível")
+    return BROKERS[code][0]
+
+
+def _assert_safe_to_switch():
+    if state.enabled or (state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO")):
+        raise HTTPException(409,"Aguarde a operação terminar e desative o Bot")
+
+
+@app.post("/api/broker/{code}/connect")
+async def broker_connect(code:str, body:BrokerLogin):
+    broker=_broker_name(code)
+    _assert_safe_to_switch()
+    previous=state.executor
+    adapter=_selected_adapter(broker)
     try:
-        iq=_select_adapter("IQ Option")
-        result=await iq.connect(body.email,body.password,body.mode)
-        _save_credentials('IQ Option',body.email,body.password)
+        result=await adapter.connect(body.email,body.password,body.mode)
+        _save_credentials(broker,body.email,body.password)
+        if previous is not adapter and isinstance(previous,BullexAdapter):
+            await previous.disconnect()
+        state.broker=broker
+        bind_executor(adapter)
+        _persist_config()
+        if previous is not adapter and previous is not None:
+            previous.email=previous.password=None
+            task=getattr(previous,"_task",None)
+            if task: task.cancel(); previous._task=None
+            previous.connected=False; previous.api=None
         return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(503,str(exc)) from exc
 
-@app.post("/api/broker/iqoption/reconnect")
-async def broker_reconnect(mode:Literal["demo","real"]="demo"):
-    saved=_load_credentials("IQ Option")
-    if not saved: raise HTTPException(404,"Credenciais da IQ Option ainda não foram salvas")
+
+@app.post("/api/broker/{code}/reconnect")
+async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
+    broker=_broker_name(code)
+    _assert_safe_to_switch()
+    saved=_load_credentials(broker)
+    if not saved: raise HTTPException(404,f"Credenciais da {broker} ainda não foram salvas")
+    adapter=_selected_adapter(broker)
     try:
-        iq=_select_adapter("IQ Option")
-        return await iq.connect(saved["email"],saved["password"],mode)
-    except Exception as e:
-        raise HTTPException(503,str(e))
+        result=await adapter.connect(saved["email"],saved["password"],mode)
+        previous=state.executor
+        if previous is not adapter and isinstance(previous,BullexAdapter):
+            await previous.disconnect()
+        state.broker=broker; bind_executor(adapter); _persist_config()
+        return result
+    except Exception as exc:
+        raise HTTPException(503,str(exc)) from exc
 
-@app.get("/api/broker/iqoption/saved")
-def broker_saved():
-    saved=_load_credentials("IQ Option")
+
+@app.get("/api/broker/{code}/saved")
+def broker_saved(code:str):
+    saved=_load_credentials(_broker_name(code))
     return {"saved":bool(saved),"email":saved.get("email") if saved else None}
 
-@app.get("/api/broker/iqoption/status")
-def broker_status():
-    result=iq_adapter.status()
-    if adapter is not iq_adapter:
+
+@app.get("/api/broker/{code}/status")
+def broker_status(code:str):
+    adapter=_selected_adapter(_broker_name(code))
+    result=adapter.status()
+    if state.executor is not adapter:
         result={**result,"connected":False}
     return result
 
-@app.post("/api/broker/iqoption/disconnect")
-async def broker_disconnect():
-    iq_adapter.email=None
-    iq_adapter.password=None
-    iq_adapter.connected=False
-    iq_adapter.api=None
-    if iq_adapter._task:
-        iq_adapter._task.cancel()
-        iq_adapter._task=None
-    if adapter is iq_adapter: bind_executor(iq_adapter)
+
+@app.post("/api/broker/{code}/disconnect")
+async def broker_disconnect(code:str):
+    _assert_safe_to_switch()
+    adapter=_selected_adapter(_broker_name(code))
+    if code=="bullex":
+        try:
+            await adapter.disconnect()
+        except Exception as exc:
+            raise HTTPException(503,str(exc)) from exc
+        return {"ok":True}
+    adapter.email=adapter.password=None
+    adapter.connected=False
+    adapter.api=None
+    if adapter._task:
+        adapter._task.cancel(); adapter._task=None
     return {"ok":True}
 
-@app.post("/api/broker/exnova/connect")
-async def exnova_connect(body:BrokerLogin):
-    try:
-        ex=_select_adapter("Exnova")
-        result=await ex.connect(body.email,body.password,body.mode)
-        _save_credentials("Exnova",body.email,body.password)
-        return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.post("/api/broker/exnova/reconnect")
-async def exnova_reconnect(mode:Literal["demo","real"]="demo"):
-    saved=_load_credentials("Exnova")
-    if not saved: raise HTTPException(404,"Credenciais da Exnova ainda não foram salvas")
-    try:
-        ex=_select_adapter("Exnova")
-        return await ex.connect(saved["email"],saved["password"],mode)
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.get("/api/broker/exnova/saved")
-def exnova_saved():
-    saved=_load_credentials("Exnova")
-    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
-
-@app.get("/api/broker/exnova/status")
-def exnova_status():
-    return exnova_adapter.status()
-
-@app.post("/api/broker/exnova/disconnect")
-async def exnova_disconnect():
-    exnova_adapter.email=None; exnova_adapter.password=None; exnova_adapter.connected=False; exnova_adapter.api=None
-    if exnova_adapter._task:
-        exnova_adapter._task.cancel(); exnova_adapter._task=None
-    if adapter is exnova_adapter: _select_adapter("IQ Option")
-    return {"ok":True}
-
-@app.post("/api/broker/bullex/connect")
-async def bullex_connect(body:BrokerLogin):
-    try:
-        bx=bullex_adapter
-        result=await bx.connect(body.email,body.password,body.mode)
-        _save_credentials("Bullex",body.email,body.password)
-        _select_adapter("Bullex")
-        return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.post("/api/broker/bullex/reconnect")
-async def bullex_reconnect(mode:Literal["demo","real"]="demo"):
-    saved=_load_credentials("Bullex")
-    if not saved: raise HTTPException(404,"Credenciais da Bullex ainda não foram salvas")
-    try:
-        result=await bullex_adapter.connect(saved["email"],saved["password"],mode)
-        _select_adapter("Bullex")
-        return result
-    except Exception as e:
-        raise HTTPException(503,str(e))
-
-@app.get("/api/broker/bullex/saved")
-def bullex_saved():
-    saved=_load_credentials("Bullex")
-    return {"saved":bool(saved),"email":saved.get("email") if saved else None}
-
-@app.get("/api/broker/bullex/status")
-async def bullex_status():
-    result=await bullex_adapter.refresh_status()
-    # A live remote session alone must not bypass selecting this executor.
-    if adapter is not bullex_adapter:
-        result={**result,"connected":False}
-    return result
-
-@app.post("/api/broker/bullex/disconnect")
-async def bullex_disconnect():
-    try:
-        await bullex_adapter.disconnect()
-    except Exception as e:
-        raise HTTPException(503,str(e))
-    if adapter is bullex_adapter: _select_adapter("IQ Option")
-    return {"ok":True}
 
 frontend=Path(__file__).resolve().parent.parent/"frontend"
 if frontend.is_dir():
     app.mount("/",StaticFiles(directory=str(frontend),html=True),name="frontend")
-

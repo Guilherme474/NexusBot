@@ -7,8 +7,35 @@
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style3.css?v=20260924.history-empty1">
+<style>
+  body:not(.bot-authenticated) > :not(#botAuthGate) { visibility:hidden }
+  #botAuthGate[hidden] { display:none!important }
+  #botAuthGate { position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#05070d;color:#f4f7ff }
+  .bot-auth-card { width:min(100%,400px);padding:28px;border:1px solid #284563;border-radius:20px;background:#101b29;box-shadow:0 24px 80px #0009 }
+  .bot-auth-card h1 { font-size:23px;margin:0 0 8px }
+  .bot-auth-card p { color:#b5c6db;font-size:14px;line-height:1.5 }
+  .bot-auth-card label { display:block;margin:16px 0 6px }
+  .bot-auth-card input { width:100%;box-sizing:border-box;padding:13px;border-radius:9px;border:1px solid #476076;background:#091320;color:white;font-size:16px }
+  .bot-auth-card button { margin-top:18px;width:100%;padding:13px;border:0;border-radius:10px;background:#0977f6;color:#fff;font-weight:700;cursor:pointer }
+  .bot-auth-card .secondary {background:none;border:1px solid #476076;margin-top:9px}
+  #botLogout { border:1px solid #476076;border-radius:8px;background:none;color:#eaf2ff;padding:7px 10px;cursor:pointer }
+</style>
 </head>
 <body>
+<div id="botAuthGate" role="dialog" aria-modal="true" aria-label="Acesso NEXUS">
+  <div class="bot-auth-card">
+    <h1>NEXUS Bot</h1>
+    <p id="botAuthMessage">Verificando sua conta NEXUS…</p>
+    <form id="botAuthForm">
+      <label for="botAuthEmail">E-mail da conta NEXUS</label>
+      <input id="botAuthEmail" type="email" autocomplete="username" required>
+      <label for="botAuthPassword">Senha</label>
+      <input id="botAuthPassword" type="password" autocomplete="current-password" required>
+      <button type="submit">ENTRAR</button>
+    </form>
+    <button type="button" class="secondary" id="botSwitchAccount">Trocar conta</button>
+  </div>
+</div>
 <script>try{if(window.self!==window.top)document.documentElement.classList.add("nexus-embedded")}catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
   <main class="app">
     <header class="topbar">
@@ -17,6 +44,7 @@
         <div class="brand-copy"><div class="nx-eye">BINARY INTELLIGENCE</div><div class="nx-brand">NEXUS<span>•</span></div></div>
       </div>
       <div class="topbar-right">
+        <button id="botLogout" type="button">Sair da conta</button>
         <div class="connection"><span class="dot warn" id="connDot"></span><span id="connectionText">Conectando…</span></div>
         <div class="broker-head" id="brokerHead" title="Corretora conectada">
           <div class="broker-logo" id="brokerLogo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9l8-5 8 5v10M8 19v-6h8v6"/></svg></div>
@@ -227,14 +255,16 @@
       </div>
     </div>
   </div>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="/assets/app1.js?v=20260922.1650"></script>
-<script src="/assets/app2.js?v=20260922.1650"></script>
-<script src="/assets/app3.js?v=20260924.clock1"></script>
+<script src="/assets/app2.js?v=multiuser-20260928"></script>
+<script src="/assets/app3.js?v=multiuser-20260928"></script>
 <script src="/assets/app4.js?v=20260922.1650"></script>
-<script src="/assets/app5.js?v=20260922.1650"></script>
-<script src="/assets/app6.js?v=20260925.refresh"></script>
+<script src="/assets/app5.js?v=multiuser-20260928"></script>
+<script src="/assets/app6.js?v=multiuser-20260928"></script>
 <script src="/assets/app7.js?v=20260922.1800"></script>
 <script src="/assets/app8.js?v=20260925.refresh"></script>
+<script src="/assets/nexus-auth.js?v=multiuser-20260928"></script>
 </body>
 </html>
-
