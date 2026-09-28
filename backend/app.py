@@ -27,6 +27,7 @@ LEGACY_CREDENTIALS_FILE=Path(os.getenv("NEXUS_CREDENTIALS_FILE", "/tmp/nexus_bro
 CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
 BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
          "bullex":("Bullex",BullexAdapter)}
+_restoration_task=None
 
 
 def _cipher():
@@ -162,7 +163,9 @@ async def authorize_user(request:Request, call_next):
 async def _reconnect_user(uid):
     with use_user(uid):
         try:
-            if not await _validate_cloud_session(uid):
+            async with state.auth_lock:
+                authorized=await _validate_cloud_session(uid)
+            if not authorized:
                 state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
                 return
         except Exception:
@@ -186,8 +189,24 @@ async def restore_users():
     # Legacy global files remain where they are: ownership cannot be proved.
     _cipher()  # Refuse to start an unencrypted multiuser service.
     load_all_states()
-    for uid in tuple(user_states):
-        await _reconnect_user(uid)
+    async def reconnect_enabled():
+        limit=asyncio.Semaphore(8)
+        async def one(uid):
+            async with limit:
+                await _reconnect_user(uid)
+        await asyncio.gather(*(one(uid) for uid,st in tuple(user_states.items()) if st.enabled))
+    global _restoration_task
+    _restoration_task=asyncio.create_task(reconnect_enabled())
+
+
+@app.on_event("shutdown")
+async def stop_restoration():
+    if _restoration_task and not _restoration_task.done():
+        _restoration_task.cancel()
+        try:
+            await _restoration_task
+        except asyncio.CancelledError:
+            pass
 
 
 @app.get("/health")
@@ -208,9 +227,10 @@ class CloudSession(BaseModel):
 async def register_cloud_session(body:CloudSession):
     # The API middleware has already checked this request's signed UID and
     # Binary entitlement. The supplied refresh token must independently match.
-    refreshed,expiry=await exchange_refresh_token(body.refresh_token,state.uid)
-    _save_cloud_session(refreshed)
-    state.auth_until=min(float(expiry),time.time()+60)
+    async with state.auth_lock:
+        refreshed,expiry=await exchange_refresh_token(body.refresh_token,state.uid)
+        _save_cloud_session(refreshed)
+        state.auth_until=min(float(expiry),time.time()+60)
     return {"ok":True,"cloud_session":True}
 
 

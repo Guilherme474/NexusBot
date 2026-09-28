@@ -29,7 +29,7 @@ function hydrateCloudConfig(s){
   modo=c.mode;
   renderBrokerChoices();
   cloudConfigHydratedUid=globalThis.NEXUS_BOT_UID;
-  void adapterFetch('/api/broker/'+({'IQ Option':'iqoption','Exnova':'exnova'}[s.broker]||'iqoption')+'/saved',{timeout:5000})
+  void adapterFetch('/api/broker/'+({'IQ Option':'iqoption','Exnova':'exnova','Bullex':'bullex'}[s.broker]||'iqoption')+'/saved',{timeout:5000})
     .then(x=>{if(x?.email&&$('brokerEmail'))$('brokerEmail').value=x.email;}).catch(()=>{});
   salvar();
 }
