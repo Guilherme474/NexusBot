@@ -1,4 +1,6 @@
-import asyncio, os, time, uuid, json, logging
+import asyncio, os, time, uuid, json, logging, hashlib, hmac
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -10,6 +12,7 @@ from pywebpush import webpush, WebPushException
 router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
 INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
 STATE_FILE = os.getenv("NEXUS_STATE_FILE", "/data/nexus_bot_state.json")
+USERS_DIR = os.getenv("NEXUS_USERS_DIR", "/data/nexus_users")
 log = logging.getLogger("nexus.execution")
 VAPID_PRIVATE_KEY=os.getenv("NEXUS_VAPID_PRIVATE_KEY","")
 VAPID_PUBLIC_KEY=os.getenv("NEXUS_VAPID_PUBLIC_KEY","")
@@ -37,12 +40,19 @@ class BotConfig(BaseModel):
     loss_recovery_pct: float = Field(0, ge=0, le=100)
     stop_win: float = Field(0, ge=0)
     stop_loss: float = Field(0, ge=0)
+    stop_win_mode: Literal["VALUE","PERCENT"]="VALUE"
+    stop_loss_mode: Literal["VALUE","PERCENT"]="VALUE"
+    stop_win_percent: float=Field(0,ge=0,le=100)
+    stop_loss_percent: float=Field(0,ge=0,le=100)
+    initial_balance: float=Field(1000,ge=0)
     post_loss_mode: Literal["OFF","W1","W2","W3","ADVANCED"] = "OFF"
     max_recovery_cycles: int = Field(0, ge=0, le=5)
 
 @dataclass
 class State:
+    uid: str=""
     enabled: bool=False
+    broker: str="IQ Option"
     config: BotConfig=field(default_factory=BotConfig)
     queue: list=field(default_factory=list)
     history: list=field(default_factory=list)
@@ -70,60 +80,132 @@ class State:
     recovery_wins_remaining: int=0
     broker_balance: Optional[float]=None
     push_subscriptions: list=field(default_factory=list)
+    executor: object=None
+    adapters: dict=field(default_factory=dict)
+    balance_refresh_task: Optional[asyncio.Task]=None
+    balance_refresh_at: float=0.0
 
-state=State()
-_executor=None
-_balance_refresh_task=None
-_balance_refresh_at=0.0
+_current_uid=ContextVar("nexus_bot_uid", default=None)
+user_states={}
+
+def user_dir(uid):
+    # Never use a token claim directly as a filesystem path.
+    return os.path.join(USERS_DIR, hashlib.sha256(uid.encode()).hexdigest())
+
+def current_state():
+    uid=_current_uid.get()
+    if not uid: raise RuntimeError("NEXUS user context required")
+    if uid not in user_states:
+        st=State(uid=uid)
+        _restore_config(st)
+        user_states[uid]=st
+    return user_states[uid]
+
+class StateProxy:
+    def __getattr__(self, key):
+        return getattr(current_state(), key)
+    def __setattr__(self, key, value):
+        setattr(current_state(), key, value)
+
+state=StateProxy()
+
+@contextmanager
+def use_user(uid):
+    if not isinstance(uid,str) or not 1<=len(uid)<=128:
+        raise ValueError("invalid NEXUS uid")
+    token=_current_uid.set(uid)
+    try:
+        yield current_state()
+    finally:
+        _current_uid.reset(token)
+
+def load_all_states():
+    if not os.path.isdir(USERS_DIR): return
+    for entry in os.scandir(USERS_DIR):
+        if not entry.is_dir(follow_symlinks=False): continue
+        try:
+            with open(os.path.join(entry.path,"state.json"),encoding="utf-8") as fh:
+                uid=json.load(fh).get("uid")
+            if isinstance(uid,str) and 1<=len(uid)<=128 and entry.path==user_dir(uid):
+                with use_user(uid): pass
+        except (OSError,ValueError,TypeError):
+            log.exception("USER_STATE_LOAD_FAILED")
 
 def _persist_config():
+    st=current_state()
     try:
-        os.makedirs(os.path.dirname(STATE_FILE) or ".", exist_ok=True)
-        tmp=STATE_FILE+".tmp"
+        path=os.path.join(user_dir(st.uid),"state.json")
+        os.makedirs(os.path.dirname(path),mode=0o700,exist_ok=True)
+        tmp=path+".tmp"
         with open(tmp,"w",encoding="utf-8") as fh:
-            json.dump({"config":state.config.model_dump(),"history":state.history,"day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,"sessions":state.sessions,"session_id":state.session_id,"session_started_at":state.session_started_at,"session_status":state.session_status,"post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,"post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,"post_loss_started_at":state.post_loss_started_at,"post_loss_started_at":state.post_loss_started_at,"nexus_results_seen":list(state.nexus_results_seen)[-2000:],"recovery_cycles":state.recovery_cycles,"recovery_chunk":state.recovery_chunk,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining,"broker_balance":state.broker_balance,"push_subscriptions":state.push_subscriptions},fh,ensure_ascii=False)
-        os.replace(tmp,STATE_FILE)
-    except Exception:
+            os.chmod(tmp,0o600)
+            json.dump({"uid":st.uid,"enabled":st.enabled,"broker":st.broker,
+                "config":st.config.model_dump(),"history":st.history[:1000],
+                "day_profit":st.day_profit,"accumulated_loss":st.accumulated_loss,
+                "sessions":st.sessions[:500],"session_id":st.session_id,
+                "session_started_at":st.session_started_at,"session_status":st.session_status,
+                "post_loss_waiting":st.post_loss_waiting,"post_loss_required":st.post_loss_required,
+                "post_loss_wins":st.post_loss_wins,"post_loss_advanced_level":st.post_loss_advanced_level,
+                "post_loss_started_at":st.post_loss_started_at,
+                "nexus_results_seen":list(st.nexus_results_seen)[-2000:],
+                "seen":list(st.seen)[-2000:],"recovery_cycles":st.recovery_cycles,
+                "recovery_chunk":st.recovery_chunk,"recovery_target":st.recovery_target,
+                "recovery_wins_remaining":st.recovery_wins_remaining,
+                "broker_balance":st.broker_balance,"push_subscriptions":st.push_subscriptions,
+                "execution":st.execution},fh,ensure_ascii=False)
+            fh.flush(); os.fsync(fh.fileno())
+        os.replace(tmp,path)
+    except Exception as exc:
         log.exception("CONFIG_PERSIST_ERROR")
+        raise RuntimeError("Failed to persist NEXUS user state") from exc
 
-def _restore_config():
+def _restore_config(st):
     try:
-        if os.path.exists(STATE_FILE):
-            with open(STATE_FILE,"r",encoding="utf-8") as fh:
+        path=os.path.join(user_dir(st.uid),"state.json")
+        if os.path.exists(path):
+            with open(path,"r",encoding="utf-8") as fh:
                 data=json.load(fh)
+            if data.get("uid")!=st.uid:
+                raise ValueError("User state identity mismatch")
             if data.get("config"):
-                state.config=BotConfig(**data["config"])
+                st.config=BotConfig(**data["config"])
             if isinstance(data.get("history"),list):
-                state.history=data["history"][:1000]
-            state.day_profit=float(data.get("day_profit",0) or 0)
-            state.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
-            state.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
-            state.recovery_target=float(data["recovery_target"]) if data.get("recovery_target") is not None else None
-            state.recovery_wins_remaining=int(data.get("recovery_wins_remaining",0) or 0)
-            state.push_subscriptions=list(data.get("push_subscriptions") or [])
-            state.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
+                st.history=data["history"][:1000]
+            st.day_profit=float(data.get("day_profit",0) or 0)
+            st.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
+            st.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
+            st.recovery_target=float(data["recovery_target"]) if data.get("recovery_target") is not None else None
+            st.recovery_wins_remaining=int(data.get("recovery_wins_remaining",0) or 0)
+            st.push_subscriptions=list(data.get("push_subscriptions") or [])
+            st.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
-                state.sessions=data["sessions"][:500]
-            state.session_id=data.get("session_id")
-            state.session_started_at=data.get("session_started_at")
-            state.session_status=str(data.get("session_status") or ("PAUSED" if state.history else "IDLE"))
-            if state.session_status=="ACTIVE":
-                state.session_status="PAUSED"
-            state.post_loss_waiting=bool(data.get("post_loss_waiting",False))
-            state.post_loss_required=int(data.get("post_loss_required",0) or 0)
-            state.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
-            state.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
-            state.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
-            state.nexus_results_seen=set(data.get("nexus_results_seen") or [])
-            state.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
-    except Exception:
+                st.sessions=data["sessions"][:500]
+            st.session_id=data.get("session_id")
+            st.session_started_at=data.get("session_started_at")
+            st.session_status=str(data.get("session_status") or ("PAUSED" if st.history else "IDLE"))
+            st.post_loss_waiting=bool(data.get("post_loss_waiting",False))
+            st.post_loss_required=int(data.get("post_loss_required",0) or 0)
+            st.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
+            st.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
+            st.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
+            st.nexus_results_seen=set(data.get("nexus_results_seen") or [])
+            st.seen=set(data.get("seen") or [])
+            st.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
+            st.broker=str(data.get("broker") or "IQ Option")
+            st.execution=data.get("execution")
+            uncertain=st.execution and st.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO")
+            st.enabled=bool(data.get("enabled",False)) and not uncertain
+            if uncertain:
+                st.session_status="PAUSED"
+                st.status="ORDEM SEM CONFIRMAÇÃO APÓS REINÍCIO • confira na corretora"
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
         log.exception("CONFIG_RESTORE_ERROR")
-
-_restore_config()
+        raise RuntimeError("User state unreadable; refusing to start") from exc
 
 def bind_executor(executor):
-    global _executor
-    _executor=executor
+    state.executor=executor
 
 def _target(hhmm:str):
     h,m=map(int,hhmm.split(":"))
@@ -143,7 +225,8 @@ def _session_date(ts=None):
     return datetime.fromtimestamp(ts or time.time(), ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")
 
 def _archive_current_session(reason):
-    if not state.history:
+    uncertain=state.execution if state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO") else None
+    if not state.history and not uncertain:
         return
     sid=state.session_id or str(uuid.uuid4())
     if any(x.get("id")==sid for x in state.sessions):
@@ -152,7 +235,8 @@ def _archive_current_session(reason):
     state.sessions.insert(0,{
         "id":sid,"date":_session_date(state.session_started_at),"number":same_day+1,
         "started_at":state.session_started_at,"ended_at":time.time(),"status":reason,
-        "profit":state.day_profit,"trades":list(state.history)
+        "profit":state.day_profit,"trades":list(state.history),
+        "unconfirmed_execution":uncertain
     })
     state.sessions=state.sessions[:500]
 
@@ -239,15 +323,15 @@ async def _push_stop(kind):
         state.push_subscriptions=valid; _persist_config()
 
 async def _broker_balance():
-    if _executor is None: return None
+    if state.executor is None: return None
     try:
         # Garanta que a sessão da corretora esteja no mesmo modo selecionado
         # no NEXUS antes de consultar o saldo. Sem isso, uma conexão ainda em
         # PRACTICE pode devolver o saldo DEMO mesmo com o Bot configurado REAL.
-        ensure=getattr(_executor,"ensure_connected",None)
+        ensure=getattr(state.executor,"ensure_connected",None)
         if callable(ensure):
             await ensure(state.config.mode)
-        api=getattr(_executor,"api",None)
+        api=getattr(state.executor,"api",None)
         getter=getattr(api,"get_balance",None)
         if not callable(getter): return None
         value=round(float(await asyncio.to_thread(getter)),2)
@@ -298,10 +382,11 @@ async def _run_signal(item):
     if reason:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
-    if _executor is None: raise RuntimeError("Executor da corretora não configurado")
+    if state.executor is None: raise RuntimeError("Executor da corretora não configurado")
     state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
+    _persist_config()
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-    payout=await _executor.payout(s.pair,s.operationType)
+    payout=await state.executor.payout(s.pair,s.operationType)
     state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
@@ -312,11 +397,13 @@ async def _run_signal(item):
     for level in range(c.gale_level+1):
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
         state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
+        _persist_config()
         log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-        result=await _executor.order_and_result(
+        result=await state.executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
             expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType)
         state.execution={"stage":"ORDEM_RESULTADO","signal":s.model_dump(),"level":level,"amount":value,"result":result,"at":time.time()}
+        _persist_config()
         log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
         legs.append({"level":level,"amount":value,**result})
         if result["win"]: break
@@ -426,8 +513,22 @@ def ensure_worker():
 
 @router.post("/signal")
 async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=None)):
-    if INGEST_TOKEN and authorization != f"Bearer {INGEST_TOKEN}":
+    if not INGEST_TOKEN:
+        raise HTTPException(503,"Ingestão de sinais não configurada")
+    if not hmac.compare_digest(authorization or "",f"Bearer {INGEST_TOKEN}"):
         raise HTTPException(401,"Token de sinal inválido")
+    queued=0
+    for uid in tuple(user_states):
+        with use_user(uid):
+            if state.enabled and state.executor is not None:
+                try:
+                    decision=await _receive_signal_for_user(s)
+                    queued+=int(bool(decision.get("queued")))
+                except Exception:
+                    log.exception("SIGNAL_FANOUT_FAILED uid_hash=%s",hashlib.sha256(uid.encode()).hexdigest()[:12])
+    return {"ok":True,"queued_users":queued}
+
+async def _receive_signal_for_user(s:Signal):
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
     log.warning("SIGNAL_RECEIVED %s", json.dumps(s.model_dump(), ensure_ascii=False))
@@ -440,6 +541,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
         return {"ok":True,**state.last_signal_decision}
     state.seen.add(key)
+    if len(state.seen)>5000:
+        state.seen=set(list(state.seen)[-2000:])
     if state.execution and state.execution.get("stage")=="FINALIZADO":
         state.execution=None
     if not state.enabled:
@@ -459,6 +562,7 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         return {"ok":True,**state.last_signal_decision}
     state.queue.append({"signal":s,"target":target})
     state.queue.sort(key=lambda x:x["target"])
+    _persist_config()
     state.status=f"SINAL RECEBIDO • ENTRADA ÀS {s.time}"
     state.last_signal_decision={"queued":True,"reason":None,"target":target,"at":time.time()}
     log.warning("SIGNAL_DECISION %s", json.dumps(state.last_signal_decision, ensure_ascii=False))
@@ -466,6 +570,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
 
 @router.put("/config")
 async def set_config(c:BotConfig):
+    if state.enabled or (state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO")):
+        raise HTTPException(409,"Desative o Bot e aguarde a operação antes de alterar configurações")
     state.config=c
     _persist_config()
     log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s entry_mode=%s amount=%s percent=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_mode,c.entry_amount,c.entry_percent,c.min_payout)
@@ -480,8 +586,22 @@ class NexusResult(BaseModel):
 
 @router.post("/nexus-result")
 async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header(default=None)):
-    if INGEST_TOKEN and authorization != f"Bearer {INGEST_TOKEN}":
+    if not INGEST_TOKEN:
+        raise HTTPException(503,"Ingestão de resultados não configurada")
+    if not hmac.compare_digest(authorization or "",f"Bearer {INGEST_TOKEN}"):
         raise HTTPException(401,"Token de resultado inválido")
+    updated=0
+    for uid in tuple(user_states):
+        with use_user(uid):
+            if state.post_loss_waiting:
+                try:
+                    result=await _receive_nexus_result_for_user(r)
+                    updated+=int(not result.get("ignored",False) and not result.get("duplicate",False))
+                except Exception:
+                    log.exception("RESULT_FANOUT_FAILED uid_hash=%s",hashlib.sha256(uid.encode()).hexdigest()[:12])
+    return {"ok":True,"updated_users":updated}
+
+async def _receive_nexus_result_for_user(r:NexusResult):
     key=str(r.signal_id)
     # A result only counts as post-loss if its SIGNAL itself happened after the
     # BOT loss was finalized. This prevents delayed results from older signals
@@ -528,6 +648,15 @@ async def receive_nexus_result(r:NexusResult, authorization:Optional[str]=Header
 class StartRequest(BaseModel):
     action: Literal["auto","continue","new"]="auto"
 
+def _uncertain_execution():
+    return bool(state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO"))
+
+def _can_reset_uncertain():
+    if not _uncertain_execution(): return False
+    # An order might have reached the broker before this service restarted.
+    # Wait through the longest supported M5 expiry plus settlement delay.
+    return time.time()-float(state.execution.get("at",0) or 0) >= 7*60
+
 async def _new_real_session_with_live_balance():
     # A nova sessão REAL sempre nasce do saldo atual da corretora.
     # Não reutiliza o saldo-base/cached balance da sessão anterior.
@@ -539,7 +668,15 @@ async def _new_real_session_with_live_balance():
 
 @router.post("/start")
 async def start(body:StartRequest=StartRequest()):
-    if _executor is None: raise HTTPException(503,"Executor da corretora não configurado")
+    if _uncertain_execution():
+        raise HTTPException(409,"Ordem anterior sem confirmação; confira na corretora e zere a sessão após a expiração")
+    if state.executor is None: raise HTTPException(503,"Executor da corretora não configurado")
+    if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
+        raise HTTPException(503,"Conecte a corretora antes de ativar o Bot")
+    try:
+        await state.executor.ensure_connected(state.config.mode)
+    except Exception as exc:
+        raise HTTPException(503,"Não foi possível reconectar a corretora") from exc
     ensure_worker()
     if state.config.mode=="real":
         # Toda ativação REAL consulta o saldo atual da corretora antes de ligar.
@@ -586,9 +723,10 @@ async def stop():
 async def reset_demo_session():
     if state.config.mode!="demo":
         raise HTTPException(403,"Zerar sessão DEMO está disponível somente em DEMO")
-    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO"):
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
     state.enabled=False
+    _archive_current_session("ORDEM_INDETERMINADA" if _uncertain_execution() else "ENCERRADA_MANUALMENTE")
     _new_session()
     state.status="BOT DESATIVADO"
     _persist_config()
@@ -600,9 +738,9 @@ async def reset_real_session():
         raise HTTPException(403,"Zerar sessão REAL está disponível somente em REAL")
     if state.enabled:
         raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
-    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO"):
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
-    _archive_current_session("ENCERRADA_MANUALMENTE")
+    _archive_current_session("ORDEM_INDETERMINADA" if _uncertain_execution() else "ENCERRADA_MANUALMENTE")
     current_balance=await _broker_balance()
     if current_balance is None or current_balance < 0:
         raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
@@ -619,7 +757,7 @@ async def _refresh_panel_balance(executor,api,session_id,balance,execution):
     # Only the panel uses this cache. Order sizing still calls _broker_balance().
     try:
         value=round(float(await asyncio.to_thread(api.get_balance)),2)
-        if (_executor is not executor or getattr(executor,"api",None) is not api
+        if (state.executor is not executor or getattr(executor,"api",None) is not api
                 or getattr(executor,"mode","real")!="real" or state.config.mode!="real"
                 or not state.enabled or state.session_id!=session_id
                 or state.broker_balance!=balance or state.execution is not execution):
@@ -631,21 +769,20 @@ async def _refresh_panel_balance(executor,api,session_id,balance,execution):
         log.warning("BROKER_BALANCE_READ_FAILED %s",exc)
 
 def _schedule_panel_balance_refresh():
-    global _balance_refresh_task,_balance_refresh_at
-    if state.config.mode!="real" or not state.enabled or _executor is None:return
-    if _balance_refresh_task is not None and not _balance_refresh_task.done():return
-    if time.monotonic()-_balance_refresh_at<5:return
+    if state.config.mode!="real" or not state.enabled or state.executor is None:return
+    if state.balance_refresh_task is not None and not state.balance_refresh_task.done():return
+    if time.monotonic()-state.balance_refresh_at<5:return
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO"):return
-    api=getattr(_executor,"api",None)
-    if getattr(_executor,"mode","real")!="real" or not callable(getattr(api,"get_balance",None)):return
-    _balance_refresh_at=time.monotonic()
-    _balance_refresh_task=asyncio.create_task(_refresh_panel_balance(
-        _executor,api,state.session_id,state.broker_balance,state.execution))
+    api=getattr(state.executor,"api",None)
+    if getattr(state.executor,"mode","real")!="real" or not callable(getattr(api,"get_balance",None)):return
+    state.balance_refresh_at=time.monotonic()
+    state.balance_refresh_task=asyncio.create_task(_refresh_panel_balance(
+        state.executor,api,state.session_id,state.broker_balance,state.execution))
 
 @router.get("/state")
 async def get_state():
     _schedule_panel_balance_refresh()
-    return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker_balance":state.broker_balance,"status":state.status,"config":state.config,
+    return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker":state.broker,"broker_balance":state.broker_balance,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,

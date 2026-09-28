@@ -19,9 +19,9 @@ spec.loader.exec_module(engine)
 
 class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        engine.state=engine.State(enabled=True,config=engine.BotConfig(mode='real'),broker_balance=100)
-        engine._balance_refresh_task=None
-        engine._balance_refresh_at=0
+        self.user_token=engine._current_uid.set('panel-test')
+        engine.user_states.clear()
+        engine.user_states['panel-test']=engine.State(uid='panel-test',enabled=True,config=engine.BotConfig(mode='real'),broker_balance=100)
         engine._persist_config=Mock()
         self.release=threading.Event()
         self.started=threading.Event()
@@ -36,8 +36,9 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self):
         self.release.set()
-        if engine._balance_refresh_task:
-            await engine._balance_refresh_task
+        if engine.state.balance_refresh_task:
+            await engine.state.balance_refresh_task
+        engine._current_uid.reset(self.user_token)
 
     async def wait_for_read(self):
         for _ in range(100):
@@ -53,7 +54,7 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(30):await asyncio.wait_for(engine.get_state(),.1)
         self.assertEqual(self.calls,1)
         self.assertLess(time.perf_counter()-start,.5)
-        self.release.set();await engine._balance_refresh_task
+        self.release.set();await engine.state.balance_refresh_task
         self.assertEqual(engine.state.broker_balance,150)
         await engine.get_state();self.assertEqual(self.calls,1)
 
@@ -61,7 +62,7 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
         await engine.get_state();await self.wait_for_read()
         engine.bind_executor(SimpleNamespace(api=SimpleNamespace(),mode='real'))
         engine.state.broker_balance=900
-        self.release.set();await engine._balance_refresh_task
+        self.release.set();await engine.state.balance_refresh_task
         self.assertEqual(engine.state.broker_balance,900)
         engine._persist_config.assert_not_called()
 
@@ -69,7 +70,7 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
         await engine.get_state();await self.wait_for_read()
         engine.state.broker_balance=120
         engine.state.execution={'stage':'FINALIZADO'}
-        self.release.set();await engine._balance_refresh_task
+        self.release.set();await engine.state.balance_refresh_task
         self.assertEqual(engine.state.broker_balance,120)
 
     async def test_active_entry_or_gale_does_not_start_panel_balance_read(self):
@@ -77,18 +78,18 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
             engine.state.execution={'stage':stage}
             await engine.get_state()
         await asyncio.sleep(0)
-        self.assertIsNone(engine._balance_refresh_task)
+        self.assertIsNone(engine.state.balance_refresh_task)
         self.assertEqual(self.calls,0)
 
     async def test_demo_and_disabled_bot_do_not_query_real_balance(self):
         engine.state.config.mode='demo';await engine.get_state()
         engine.state.config.mode='real';engine.state.enabled=False;await engine.get_state()
-        self.assertIsNone(engine._balance_refresh_task)
+        self.assertIsNone(engine.state.balance_refresh_task)
 
     async def test_mode_change_discards_inflight_real_balance(self):
         await engine.get_state();await self.wait_for_read()
         engine.state.config.mode='demo';self.executor.mode='demo'
-        self.release.set();await engine._balance_refresh_task
+        self.release.set();await engine.state.balance_refresh_task
         self.assertEqual(engine.state.broker_balance,100)
 
     async def test_order_balance_reads_still_wait_for_fresh_value(self):
@@ -97,3 +98,4 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
         self.release.set();self.assertEqual(await pending,150)
 
 if __name__=='__main__':unittest.main()
+
