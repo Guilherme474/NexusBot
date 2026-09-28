@@ -20,7 +20,7 @@ from fastapi import HTTPException
 
 PROJECT_ID = "nexus-binary"
 CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
-ACCESS_URL = "https://nexusbinary.up.railway.app/web-api/access/status"
+ACCESS_URL = "https://nexusbinary.up.railway.app/web-api/access/entitlement"
 FIREBASE_API_KEY = os.getenv("NEXUS_FIREBASE_API_KEY", "AIzaSyDH4y0fNtOOUaLHwIV7lhxuu2nH0Ig1ldc")
 REFRESH_URL = "https://securetoken.googleapis.com/v1/token"
 _certs = {}
@@ -73,14 +73,14 @@ def verify_id_token(token):
 
 
 def _check_access(token, uid):
-    # This existing Binary endpoint also rejects sessions revoked by logout.
-    # The Bot-specific device ID does not bind or consume a device slot.
-    device_id = "nexus-bot-" + hashlib.sha256(uid.encode()).hexdigest()
-    url = ACCESS_URL + "?" + urllib.parse.urlencode({"deviceId": device_id})
-    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+    # The existing Binary endpoint checks revocation and returns whether a
+    # commercial-access decision is degraded by a stale Firestore cache.
+    request = urllib.request.Request(ACCESS_URL, headers={"Authorization": "Bearer " + token})
     with urllib.request.urlopen(request, timeout=5) as response:
         data = json.load(response)
-    return data.get("ok") is True and data.get("accessAllowed") is True
+    access = data.get("access") if isinstance(data, dict) else None
+    return (data.get("ok") is True and isinstance(access, dict)
+            and access.get("allowed") is True and access.get("degraded") is not True)
 
 
 async def authenticated_uid(authorization):

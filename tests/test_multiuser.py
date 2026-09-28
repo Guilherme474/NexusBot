@@ -326,3 +326,14 @@ def test_firebase_refresh_response_uid_is_checked_against_signed_token(identitie
     with pytest.raises(HTTPException) as error:
         asyncio.run(auth.exchange_refresh_token("paper-refresh-account-bob","alice"))
     assert error.value.status_code==403
+
+
+def test_binary_degraded_access_is_denied_even_if_cached_entitlement_is_allowed(monkeypatch):
+    import io
+    def response(degraded):
+        return io.BytesIO(json.dumps({"ok":True,"access":{"allowed":True,
+                                                               "degraded":degraded}}).encode())
+    monkeypatch.setattr(auth.urllib.request,"urlopen",lambda request,timeout:response(True))
+    assert auth._check_access("paper-id-token","alice") is False
+    monkeypatch.setattr(auth.urllib.request,"urlopen",lambda request,timeout:response(False))
+    assert auth._check_access("paper-id-token","alice") is True

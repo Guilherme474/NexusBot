@@ -34,7 +34,8 @@ Credenciais, tokens e arquivos `.env` não devem ser versionados.
   servidor, conferida contra o UID assinado e a autorização do Binary. O token
   de renovação é criptografado por usuário com `NEXUS_CREDENTIALS_KEY` em
   `cloud_session.enc`; cada sinal e cada entrada/Gale exigem validação atual,
-  renovada a cada 60 segundos. A revogação de sessão ou acesso no Binary
+  renovada a cada 60 segundos. A resposta de acesso degradado do Binary
+  é recusada, mesmo quando há autorização antiga em cache. A revogação de sessão ou acesso no Binary
   bloqueia novas entradas após expirar a janela de validação. Falha no Binary
   ou Firebase bloqueia entradas até a verificação se restabelecer. O usuário
   pode sair da página e manter o Bot ligado; para parar, desative-o no painel.
