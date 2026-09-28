@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
 import app as bot
 import cloud_engine as engine
@@ -38,6 +39,11 @@ def identities(tmp_path,monkeypatch):
     from cryptography.hazmat.primitives.serialization import Encoding
     monkeypatch.setattr(auth,"_download_certs",lambda:{"test":cert.public_bytes(Encoding.PEM).decode()})
     monkeypatch.setattr(auth,"_check_access",lambda token,uid:True)
+    async def paper_refresh(refresh_token,uid):
+        if refresh_token!="paper-refresh-account-"+uid:
+            raise HTTPException(403,"Sessão NEXUS pertence a outra conta")
+        return refresh_token,time.time()+3600
+    monkeypatch.setattr(bot,"exchange_refresh_token",paper_refresh)
     monkeypatch.setattr(engine,"USERS_DIR",str(tmp_path/"users"))
     monkeypatch.setattr(engine,"INGEST_TOKEN","paper-signals-only")
     engine.user_states.clear()
@@ -45,7 +51,7 @@ def identities(tmp_path,monkeypatch):
     orders=[]
 
     class FakeAdapter:
-        def __init__(self):
+        def __init__(self,uid=None):
             self.email=self.password=None
             self.mode="demo"
             self.connected=False
@@ -70,7 +76,9 @@ def identities(tmp_path,monkeypatch):
             return {"order_id":"paper-"+str(len(orders)),"win":win,
                     "profit":round(kw["amount"]*.8,2) if win else -kw["amount"]}
 
-    monkeypatch.setattr(bot,"BROKERS",{"iqoption":("IQ Option",FakeAdapter),"exnova":("Exnova",FakeAdapter)})
+    monkeypatch.setattr(bot,"BROKERS",{"iqoption":("IQ Option",FakeAdapter),
+                                        "exnova":("Exnova",FakeAdapter),
+                                        "bullex":("Bullex",FakeAdapter)})
     monkeypatch.setattr(engine,"_target",lambda _:time.time()+.05)
 
     def token(uid,nonce="one"):
@@ -99,6 +107,8 @@ def test_two_users_vault_config_and_restart(identities):
         for uid,email in [("alice","alice@example.test"),("bob","bob@example.test")]:
             assert client.post("/api/broker/iqoption/connect",headers=req(token,uid),
                                json={"email":email,"password":"secret","mode":"demo"}).status_code==200
+            assert client.post("/api/auth/cloud-session",headers=req(token,uid),
+                               json={"refresh_token":"paper-refresh-account-"+uid}).status_code==200
         a={"mode":"demo","market":"OTC","timeframe":"M1","entry_amount":4,
            "gale_level":1,"loss_recovery_pct":50,"stop_loss":50}
         b={"mode":"demo","market":"OTC","timeframe":"M5","entry_amount":9,
@@ -111,7 +121,9 @@ def test_two_users_vault_config_and_restart(identities):
         assert client.get("/api/broker/iqoption/saved",headers=req(token,"bob")).json()["email"]=="bob@example.test"
         assert client.get("/api/broker/bullex/status",headers=req(token,"alice")).json()["connected"] is False
         assert client.post("/api/broker/bullex/connect",headers=req(token,"alice"),
-                           json={"email":"x@y.z","password":"p"}).status_code==503
+                           json={"email":"alice-bullex@example.test","password":"p"}).status_code==200
+        assert client.get("/api/broker/bullex/saved",headers=req(token,"bob")).json()["saved"] is False
+        assert client.post("/api/broker/iqoption/reconnect",headers=req(token,"alice")).status_code==200
         assert client.post("/api/start",headers=req(token,"alice")).status_code==200
         assert client.post("/api/start",headers=req(token,"bob")).status_code==200
         assert client.post("/api/signal",json={"pair":"EURUSD-OTC","direction":"CALL",
@@ -156,6 +168,8 @@ def test_two_users_vault_config_and_restart(identities):
     assert legacy.read_bytes()==b"old global encrypted credentials"
     alice_vault=(path/"users"/__import__("hashlib").sha256(b"alice").hexdigest()/"credentials.enc").read_bytes()
     assert b"alice@example.test" not in alice_vault and b"secret" not in alice_vault
+    alice_session=(path/"users"/__import__("hashlib").sha256(b"alice").hexdigest()/"cloud_session.enc").read_bytes()
+    assert b"paper-refresh-account-alice" not in alice_session
 
 
 def test_uncertain_order_fails_closed_after_restart(identities):
@@ -200,11 +214,13 @@ def test_gale_and_stop_are_per_account(identities):
         assert client.get("/api/state",headers=req(token,"bob")).json()["day_profit"]==1.6
 
 
-def test_restart_waits_for_fresh_nexus_access_before_new_orders(identities):
+def test_restart_renews_nexus_access_without_browser_and_blocks_other_uid(identities):
     token,orders,_=identities
     with TestClient(bot.app) as client:
         client.post("/api/broker/iqoption/connect",headers=req(token,"alice"),
                     json={"email":"alice@example.test","password":"secret","mode":"demo"})
+        assert client.post("/api/auth/cloud-session",headers=req(token,"alice"),
+                           json={"refresh_token":"paper-refresh-account-bob"}).status_code==403
         client.post("/api/start",headers=req(token,"alice"))
         with engine.use_user("alice"):
             engine.state.auth_until=0  # A restarted process has no validated browser session.
@@ -213,9 +229,100 @@ def test_restart_waits_for_fresh_nexus_access_before_new_orders(identities):
         response=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},json=signal)
         assert response.json()["queued_users"]==0
         assert orders==[]
-        client.get("/api/state",headers=req(token,"alice"))
+        assert client.post("/api/auth/cloud-session",headers=req(token,"alice"),
+                           json={"refresh_token":"paper-refresh-account-alice"}).status_code==200
+        with engine.use_user("alice"):
+            engine.state.worker.cancel()
+        engine.user_states.clear()
+        engine.load_all_states()
+        client.portal.call(bot._reconnect_user,"alice")
+        with engine.use_user("alice"):
+            engine.state.auth_until=0  # Simulate a second lease expiration.
         signal["signal_id"]="with-access"
         response=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},json=signal)
         assert response.json()["queued_users"]==1
         time.sleep(.55)
         assert len(orders)==1
+
+
+def test_revoked_cloud_session_stops_one_user_without_affecting_other(identities,monkeypatch):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        for uid in ("alice","bob"):
+            assert client.post("/api/broker/iqoption/connect",headers=req(token,uid),
+                               json={"email":uid+"@example.test","password":"secret"}).status_code==200
+            assert client.post("/api/auth/cloud-session",headers=req(token,uid),
+                               json={"refresh_token":"paper-refresh-account-"+uid}).status_code==200
+            assert client.post("/api/start",headers=req(token,uid)).status_code==200
+            with engine.use_user(uid):
+                engine.state.auth_until=0
+        async def revoked_alice(refresh_token,uid):
+            if uid=="alice": raise HTTPException(401,"Sessão revogada")
+            return refresh_token,time.time()+3600
+        monkeypatch.setattr(bot,"exchange_refresh_token",revoked_alice)
+        signal={"pair":"EURUSD-OTC","direction":"CALL","time":"12:00","expiry":"M1",
+                "market":"OTC","signal_id":"revoked-alice"}
+        assert client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},
+                           json=signal).json()["queued_users"]==1
+        time.sleep(.55)
+        assert [x[0] for x in orders]==["bob@example.test"]
+        assert client.get("/api/state",headers=req(token,"alice")).json()["history"]==[]
+
+
+def test_bullex_adapter_routes_accounts_only_through_isolated_bridge(monkeypatch):
+    import hashlib
+    from bullex_adapter import Adapter
+    import bullex_adapter
+    monkeypatch.setenv("BULLEX_BRIDGE_URL","https://private-bridge.invalid")
+    monkeypatch.setenv("BULLEX_BRIDGE_TOKEN","paper-only-secret")
+    calls=[]
+    class FakeResponse:
+        ok=True
+        def json(self): return {"connected":False}
+    def paper_request(method,url,**kwargs):
+        calls.append((method,url,kwargs["headers"]["Authorization"]))
+        return FakeResponse()
+    monkeypatch.setattr(bullex_adapter.requests,"request",paper_request)
+    Adapter("alice").api.call("GET","/status")
+    Adapter("bob").api.call("GET","/status")
+    assert calls==[("GET","https://private-bridge.invalid/v3/accounts/"+
+                    hashlib.sha256(uid.encode()).hexdigest()+"/status","Bearer paper-only-secret")
+                   for uid in ("alice","bob")]
+
+
+def test_lost_order_confirmation_blocks_repeat_after_restart(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        client.post("/api/broker/iqoption/connect",headers=req(token,"alice"),
+                    json={"email":"alice@example.test","password":"secret"})
+        client.post("/api/start",headers=req(token,"alice"))
+        with engine.use_user("alice"):
+            async def timeout(**kw):
+                orders.append(("alice@example.test",kw["asset"],kw["amount"]))
+                raise RuntimeError("paper confirmation lost")
+            engine.state.executor.order_and_result=timeout
+        client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},
+                    json={"pair":"EURUSD-OTC","direction":"CALL","time":"12:00",
+                          "expiry":"M1","market":"OTC","signal_id":"uncertain-paper"})
+        time.sleep(.55)
+        before=client.get("/api/state",headers=req(token,"alice")).json()
+        assert before["enabled"] is False
+        assert before["execution"]["stage"]=="ENVIANDO_ORDEM"
+        assert len(orders)==1
+        assert client.post("/api/start",headers=req(token,"alice")).status_code==409
+        with engine.use_user("alice"):
+            engine.state.worker.cancel()
+        engine.user_states.clear()
+        engine.load_all_states()
+        assert engine.user_states["alice"].enabled is False
+        assert engine.user_states["alice"].execution["stage"]=="ENVIANDO_ORDEM"
+
+
+def test_firebase_refresh_response_uid_is_checked_against_signed_token(identities,monkeypatch):
+    token,_,_=identities
+    monkeypatch.setattr(auth,"_exchange_refresh_token",lambda _:{
+        "id_token":token("bob"),"refresh_token":"paper-refresh-account-bob","user_id":"bob"})
+    import asyncio
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.exchange_refresh_token("paper-refresh-account-bob","alice"))
+    assert error.value.status_code==403

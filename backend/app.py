@@ -12,18 +12,21 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import cloud_engine
 from cloud_engine import (router as cloud_router, bind_executor, current_state,
                           ensure_worker, load_all_states, state, use_user, user_dir, user_states,
                           _persist_config)
 from iq_option.main import Adapter as IQAdapter
 from exnova_adapter import Adapter as ExnovaAdapter
-from nexus_auth import authenticated_uid
+from bullex_adapter import Adapter as BullexAdapter
+from nexus_auth import authenticated_uid, exchange_refresh_token
 
 app=FastAPI(title="NEXUS BOT Cloud", version="12.0")
 app.include_router(cloud_router)
 LEGACY_CREDENTIALS_FILE=Path(os.getenv("NEXUS_CREDENTIALS_FILE", "/tmp/nexus_broker_credentials.enc"))
 CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
-BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter)}
+BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
+         "bullex":("Bullex",BullexAdapter)}
 
 
 def _cipher():
@@ -37,6 +40,53 @@ def _cipher():
 
 def _vault_path():
     return Path(user_dir(current_state().uid)) / "credentials.enc"
+
+
+def _cloud_session_path():
+    return Path(user_dir(current_state().uid)) / "cloud_session.enc"
+
+
+def _load_cloud_session():
+    path=_cloud_session_path()
+    if not path.exists(): return None
+    try:
+        data=json.loads(_cipher().decrypt(path.read_bytes()))
+        if data.get("uid")!=state.uid or not isinstance(data.get("refresh_token"),str):
+            raise ValueError("NEXUS session owner mismatch")
+        return data["refresh_token"]
+    except Exception as exc:
+        raise HTTPException(503,"Sessão NEXUS salva indisponível; execução bloqueada") from exc
+
+
+def _save_cloud_session(refresh_token):
+    path=_cloud_session_path()
+    path.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+    tmp=path.with_suffix(".tmp")
+    try:
+        payload=json.dumps({"uid":state.uid,"refresh_token":refresh_token}).encode()
+        with open(tmp,"wb") as fh:
+            os.chmod(tmp,0o600)
+            fh.write(_cipher().encrypt(payload))
+            fh.flush(); os.fsync(fh.fileno())
+        os.replace(tmp,path)
+    except Exception as exc:
+        raise HTTPException(503,"Falha ao salvar a sessão NEXUS") from exc
+
+
+async def _validate_cloud_session(uid):
+    with use_user(uid):
+        refresh_token=_load_cloud_session()
+        if not refresh_token: return False
+        new_token,expiry=await exchange_refresh_token(refresh_token,uid)
+        if new_token!=refresh_token:
+            _save_cloud_session(new_token)
+        state.auth_until=min(float(expiry),time.time()+60)
+        if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
+            state.status="AGUARDANDO SINAL DO NEXUS"
+        return True
+
+
+cloud_engine.AUTH_VALIDATOR=_validate_cloud_session
 
 
 def _credential_store():
@@ -73,15 +123,11 @@ def _load_credentials(broker):
 
 
 def _selected_adapter(broker):
-    if broker=="Bullex":
-        # The existing bridge has a single global account/session; sharing it
-        # between users could execute a trade in someone else's account.
-        raise HTTPException(503, "Bullex multiusuário aguarda isolamento da ponte")
     key=next((k for k,(name,_) in BROKERS.items() if name==broker),None)
     if key is None:
         raise HTTPException(404, "Corretora indisponível")
     if key not in state.adapters:
-        state.adapters[key]=BROKERS[key][1]()
+        state.adapters[key]=BROKERS[key][1](state.uid) if key=="bullex" else BROKERS[key][1]()
         saved=_load_credentials(broker)
         if saved:
             state.adapters[key].email=saved.get("email")
@@ -91,8 +137,6 @@ def _selected_adapter(broker):
 
 
 def _bootstrap_user():
-    if state.broker=="Bullex":
-        return
     bind_executor(_selected_adapter(state.broker))
 
 
@@ -118,6 +162,15 @@ async def authorize_user(request:Request, call_next):
 async def _reconnect_user(uid):
     with use_user(uid):
         try:
+            if not await _validate_cloud_session(uid):
+                state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+                return
+        except Exception:
+            # An identity-provider outage must not silently change the user's
+            # persisted ON/OFF choice. Signal admission still fails closed.
+            state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+            return
+        try:
             _bootstrap_user()
             if state.enabled:
                 if state.executor is None or not getattr(state.executor,"email",None):
@@ -125,10 +178,7 @@ async def _reconnect_user(uid):
                 await state.executor.ensure_connected(state.config.mode)
                 ensure_worker()
         except Exception:
-            state.enabled=False
-            state.session_status="PAUSED"
-            state.status="RECONEXÃO FALHOU • confira a corretora e ative novamente"
-            _persist_config()
+            state.status="RECONEXÃO FALHOU • confira a corretora"
 
 
 @app.on_event("startup")
@@ -147,7 +197,21 @@ def health():
 
 @app.get("/api/auth/me")
 def auth_me():
-    return {"ok":True,"uid":state.uid}
+    return {"ok":True,"uid":state.uid,"cloud_session":bool(_load_cloud_session())}
+
+
+class CloudSession(BaseModel):
+    refresh_token: str=Field(min_length=20,max_length=4096)
+
+
+@app.post("/api/auth/cloud-session")
+async def register_cloud_session(body:CloudSession):
+    # The API middleware has already checked this request's signed UID and
+    # Binary entitlement. The supplied refresh token must independently match.
+    refreshed,expiry=await exchange_refresh_token(body.refresh_token,state.uid)
+    _save_cloud_session(refreshed)
+    state.auth_until=min(float(expiry),time.time()+60)
+    return {"ok":True,"cloud_session":True}
 
 
 class BrokerLogin(BaseModel):
@@ -157,8 +221,6 @@ class BrokerLogin(BaseModel):
 
 
 def _broker_name(code):
-    if code=="bullex":
-        raise HTTPException(503,"Bullex multiusuário aguarda isolamento da ponte")
     if code not in BROKERS:
         raise HTTPException(404,"Corretora indisponível")
     return BROKERS[code][0]
@@ -178,6 +240,8 @@ async def broker_connect(code:str, body:BrokerLogin):
     try:
         result=await adapter.connect(body.email,body.password,body.mode)
         _save_credentials(broker,body.email,body.password)
+        if previous is not adapter and isinstance(previous,BullexAdapter):
+            await previous.disconnect()
         state.broker=broker
         bind_executor(adapter)
         _persist_config()
@@ -202,6 +266,9 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     adapter=_selected_adapter(broker)
     try:
         result=await adapter.connect(saved["email"],saved["password"],mode)
+        previous=state.executor
+        if previous is not adapter and isinstance(previous,BullexAdapter):
+            await previous.disconnect()
         state.broker=broker; bind_executor(adapter); _persist_config()
         return result
     except Exception as exc:
@@ -216,8 +283,6 @@ def broker_saved(code:str):
 
 @app.get("/api/broker/{code}/status")
 def broker_status(code:str):
-    if code=="bullex":
-        return {"broker":"BULLEX","connected":False,"last_error":"Ponte Bullex não isolada por conta"}
     adapter=_selected_adapter(_broker_name(code))
     result=adapter.status()
     if state.executor is not adapter:
@@ -229,6 +294,12 @@ def broker_status(code:str):
 async def broker_disconnect(code:str):
     _assert_safe_to_switch()
     adapter=_selected_adapter(_broker_name(code))
+    if code=="bullex":
+        try:
+            await adapter.disconnect()
+        except Exception as exc:
+            raise HTTPException(503,str(exc)) from exc
+        return {"ok":True}
     adapter.email=adapter.password=None
     adapter.connected=False
     adapter.api=None

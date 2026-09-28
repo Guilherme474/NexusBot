@@ -19,22 +19,30 @@ Credenciais, tokens e arquivos `.env` não devem ser versionados.
   diretório. O volume persistente em `/data` é obrigatório.
 - Os arquivos legados `NEXUS_STATE_FILE` e `NEXUS_CREDENTIALS_FILE` ficam
   intocados. Não há migração automática porque não há prova de propriedade.
-- IQ Option e Exnova usam instâncias de adapter distintas por UID. A ponte
-  Bullex atual tem sessão global e está bloqueada para evitar ordens na conta
-  errada. É necessário isolá-la antes de disponibilizar a corretora.
+- IQ Option e Exnova usam instâncias de adapter distintas por UID. A Bullex
+  exige a ponte v3 proposta na ramificação `codex/bullex-per-account-isolation`:
+  cada conta usa um processo distinto para isolar as variáveis globais da SDK.
+  As rotas `/v3/accounts/<sha256(uid)>` falham na ponte global antiga; atualizar
+  só o Bot ou só a ponte não habilita operações Bullex.
 - Uma ordem com resultado indeterminado no momento de um reinício bloqueia a
   reativação. Após sete minutos, o usuário pode conferir a corretora e zerar a
   sessão; o arquivo preserva a execução indeterminada na sessão arquivada.
 - A interface pede login com a conta NEXUS novamente porque o domínio do Bot
   não compartilha a sessão Firebase do domínio do Binary. Nenhum arquivo do
   Binary é alterado.
-- A execução em nuvem exige validação recente da conta: a API renova uma
-  autorização de até 60 segundos quando o usuário acessa o Bot. Sem essa
-  validação, novas entradas são ignoradas, inclusive após reinício. Configuração
-  e estado ligado/desligado permanecem salvos. Execução sem a página aberta
-  requer uma forma própria de renovar e revogar o acesso no servidor.
+- Ao entrar no Bot, o navegador registra uma sessão renovável Firebase no
+  servidor, conferida contra o UID assinado e a autorização do Binary. O token
+  de renovação é criptografado por usuário com `NEXUS_CREDENTIALS_KEY` em
+  `cloud_session.enc`; cada sinal e cada entrada/Gale exigem validação atual,
+  renovada a cada 60 segundos. A revogação de sessão ou acesso no Binary
+  bloqueia novas entradas após expirar a janela de validação. Falha no Binary
+  ou Firebase bloqueia entradas até a verificação se restabelecer. O usuário
+  pode sair da página e manter o Bot ligado; para parar, desative-o no painel.
+- `NEXUS_FIREBASE_API_KEY` permite substituir a chave pública do projeto
+  Firebase usada na renovação caso ela seja alterada.
 
 Execute os testes simulados com `python -m pytest -q tests/test_multiuser.py`
 no repositório após instalar FastAPI, httpx, pytest e as dependências do Bot.
-Este trabalho ainda requer validação com contas NEXUS reais, o fluxo de acesso
-comercial e o isolamento da ponte Bullex antes de liberar usuários.
+Antes de liberar, ainda é necessário validar duas contas NEXUS reais, conexão
+DEMO às corretoras, renovação/revogação e a ponte Bullex em ambiente de teste.
+Não publique as duas ramificações separadamente: o protocolo da Bullex muda.

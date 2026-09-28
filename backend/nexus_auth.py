@@ -21,6 +21,8 @@ from fastapi import HTTPException
 PROJECT_ID = "nexus-binary"
 CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
 ACCESS_URL = "https://nexusbinary.up.railway.app/web-api/access/status"
+FIREBASE_API_KEY = os.getenv("NEXUS_FIREBASE_API_KEY", "AIzaSyDH4y0fNtOOUaLHwIV7lhxuu2nH0Ig1ldc")
+REFRESH_URL = "https://securetoken.googleapis.com/v1/token"
 _certs = {}
 _certs_until = 0.0
 _access_cache = {}
@@ -108,3 +110,38 @@ async def authenticated_uid(authorization):
         raise HTTPException(503, "Verificação NEXUS indisponível") from exc
     except Exception as exc:
         raise HTTPException(401, "Token NEXUS inválido") from exc
+
+
+def _exchange_refresh_token(refresh_token):
+    if not isinstance(refresh_token, str) or not 20 <= len(refresh_token) <= 4096:
+        raise ValueError("invalid Firebase refresh token")
+    body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh_token}).encode()
+    request = urllib.request.Request(
+        REFRESH_URL + "?" + urllib.parse.urlencode({"key": FIREBASE_API_KEY}),
+        data=body, headers={"Content-Type": "application/x-www-form-urlencoded"}, method="POST")
+    with urllib.request.urlopen(request, timeout=5) as response:
+        data = json.load(response)
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) and data[k]
+                                             for k in ("id_token", "refresh_token", "user_id")):
+        raise ValueError("invalid Firebase refresh response")
+    return data
+
+
+async def exchange_refresh_token(refresh_token, expected_uid):
+    """Exchange and validate a renewable session against Firebase and Binary."""
+    try:
+        data = await asyncio.to_thread(_exchange_refresh_token, refresh_token)
+        uid, expiry = await authenticated_uid("Bearer " + data["id_token"])
+        if uid != expected_uid or data["user_id"] != expected_uid:
+            raise HTTPException(403, "Sessão NEXUS pertence a outra conta")
+        return data["refresh_token"], expiry
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400, 401, 403):
+            raise HTTPException(401, "Sessão NEXUS expirada ou revogada") from exc
+        raise HTTPException(503, "Renovação NEXUS indisponível") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(503, "Renovação NEXUS indisponível") from exc
+    except Exception as exc:
+        raise HTTPException(401, "Sessão NEXUS inválida") from exc

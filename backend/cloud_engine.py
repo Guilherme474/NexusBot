@@ -85,9 +85,11 @@ class State:
     balance_refresh_task: Optional[asyncio.Task]=None
     balance_refresh_at: float=0.0
     auth_until: float=0.0  # In-memory lease; a restart must revalidate the account.
+    auth_lock: asyncio.Lock=field(default_factory=asyncio.Lock)
 
 _current_uid=ContextVar("nexus_bot_uid", default=None)
 user_states={}
+AUTH_VALIDATOR=None  # Set by the API module; a missing validator fails closed.
 
 def user_dir(uid):
     # Never use a token claim directly as a filesystem path.
@@ -375,8 +377,7 @@ async def _entry_amount(payout):
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
     if not state.enabled: return
-    if time.time()>=state.auth_until:
-        state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+    if not await _authorized_to_trade():
         return
     if state.post_loss_waiting:
         state.status=_post_loss_status()
@@ -395,10 +396,20 @@ async def _run_signal(item):
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
+        state.execution=None
+        _persist_config()
         return
     balance_before=await _broker_balance()
     value=await _entry_amount(payout); legs=[]; result=None
     for level in range(c.gale_level+1):
+        # Stop and revocation may arrive while payout/balance/order results are
+        # pending. No later leg is submitted without a current authorization.
+        if not state.enabled or not await _authorized_to_trade():
+            if not legs:
+                state.execution=None
+                _persist_config()
+                return
+            break
         state.status=("EXECUTANDO ENTRADA" if level==0 else f"EXECUTANDO G{level}")
         state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
         _persist_config()
@@ -506,8 +517,17 @@ async def _worker():
             await asyncio.sleep(.2)
         except asyncio.CancelledError: raise
         except Exception as e:
-            state.status=f"ERRO DE EXECUÇÃO • {e}"
-            state.execution={"stage":"ERRO","error":str(e),"at":time.time()}
+            if state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO"):
+                # A transport failure after submission cannot prove the broker
+                # rejected the order. Keep the stage to block a second entry.
+                state.enabled=False
+                state.session_status="PAUSED"
+                state.status="ORDEM SEM CONFIRMAÇÃO • confira na corretora"
+                state.execution={**state.execution,"error":str(e)}
+            else:
+                state.status=f"ERRO DE EXECUÇÃO • {e}"
+                state.execution={"stage":"ERRO","error":str(e),"at":time.time()}
+            _persist_config()
             log.exception("EXECUTION_ERROR %s", e)
             await asyncio.sleep(1)
 
@@ -515,21 +535,51 @@ def ensure_worker():
     if state.worker is None or state.worker.done():
         state.worker=asyncio.create_task(_worker())
 
+
+async def _authorized_to_trade():
+    if time.time()<state.auth_until:
+        return True
+    async with state.auth_lock:
+        if time.time()<state.auth_until:
+            return True
+        state.auth_until=0
+        if AUTH_VALIDATOR is not None:
+            try:
+                if await AUTH_VALIDATOR(state.uid):
+                    return True
+            except Exception:
+                log.warning("NEXUS_ACCESS_REFRESH_FAILED uid_hash=%s",
+                            hashlib.sha256(state.uid.encode()).hexdigest()[:12])
+    state.status="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS"
+    return False
+
 @router.post("/signal")
 async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=None)):
     if not INGEST_TOKEN:
         raise HTTPException(503,"Ingestão de sinais não configurada")
     if not hmac.compare_digest(authorization or "",f"Bearer {INGEST_TOKEN}"):
         raise HTTPException(401,"Token de sinal inválido")
-    queued=0
-    for uid in tuple(user_states):
+    async def deliver(uid):
         with use_user(uid):
-            if state.enabled and state.executor is not None and time.time()<state.auth_until:
-                try:
-                    decision=await _receive_signal_for_user(s)
-                    queued+=int(bool(decision.get("queued")))
-                except Exception:
-                    log.exception("SIGNAL_FANOUT_FAILED uid_hash=%s",hashlib.sha256(uid.encode()).hexdigest()[:12])
+            if not state.enabled or state.executor is None:
+                return 0
+            if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
+                state.status="CONECTE A CORRETORA PARA EXECUTAR"
+                return 0
+            try:
+                if not await _authorized_to_trade():
+                    return 0
+                decision=await _receive_signal_for_user(s)
+                return int(bool(decision.get("queued")))
+            except Exception:
+                log.exception("SIGNAL_FANOUT_FAILED uid_hash=%s",hashlib.sha256(uid.encode()).hexdigest()[:12])
+                return 0
+    # A slow/revoked account cannot stall another user's signal delivery.
+    limit=asyncio.Semaphore(8)
+    async def bounded(uid):
+        async with limit:
+            return await deliver(uid)
+    queued=sum(await asyncio.gather(*(bounded(uid) for uid in tuple(user_states))))
     return {"ok":True,"queued_users":queued}
 
 async def _receive_signal_for_user(s:Signal):
