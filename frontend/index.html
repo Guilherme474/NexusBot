@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#05070d"><title>NEXUS BOT • NEXUS Binary</title>
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
-<link rel="stylesheet" href="/assets/style3.css?v=20260929.embedded-header2">
+<link rel="stylesheet" href="/assets/style3.css?v=20260929.headerfix4">
 <style>
   body:not(.bot-authenticated) > :not(#botAuthGate) { visibility:hidden }
   #botAuthGate[hidden] { display:none!important }
@@ -40,6 +40,11 @@
 </div>
 <script>try{if(window.self!==window.top)document.documentElement.classList.add("nexus-embedded")}catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
   <main class="app">
+    <header class="topbar">
+      <div class="account-menu" id="accountMenu"><button id="accountMenuBtn" type="button" aria-label="Menu da conta" aria-expanded="false">⋮</button><div class="account-menu-popover" id="accountMenuPopover" hidden><button id="botLogout" type="button">Sair da conta</button></div></div>
+      <div class="brand"><div class="brand-copy"><div class="nx-eye">BINARY INTELLIGENCE</div><div class="nx-brand">NEXUS<span>•</span></div></div></div>
+      <div class="topbar-right"><div class="connection"><span class="dot warn" id="connDot"></span><span id="connectionText">Conectando…</span></div><div class="broker-head" id="brokerHead"><div class="broker-copy"><small>CORRETORA</small><b id="brokerName">SEM CONEXÃO</b></div></div></div>
+    </header>
     <div class="home">
     <div class="nx-scanner">
       <div class="nx-scanner-head"><div class="nx-led"><i></i></div><div class="nx-scan-copy"><b>NEXUS BOT</b><span>Executor de sinais • NEXUS Binary</span></div><div class="nx-cloud nx-live-clock" id="nexusClock" aria-label="Relógio do bot">--:--:--</div></div>
@@ -253,6 +258,6 @@
 <script src="/assets/app6.js?v=multiuser-20260928"></script>
 <script src="/assets/app7.js?v=20260922.1800"></script>
 <script src="/assets/app8.js?v=20260925.refresh"></script>
-<script src="/assets/nexus-auth.js?v=multiuser-20260928"></script>
+<script src="/assets/nexus-auth.js?v=20260929.authfix4"></script>
 </body>
 </html>
