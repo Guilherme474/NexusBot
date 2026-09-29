@@ -275,3 +275,5 @@
 /* Embedded in NEXUS Binary: the parent shell owns the single navigation bar. */
 html.nexus-embedded #nexusBotInternalNav{display:none!important}
 html.nexus-embedded body{padding-bottom:0!important}
+
+html.nexus-embedded .topbar{display:none!important}
