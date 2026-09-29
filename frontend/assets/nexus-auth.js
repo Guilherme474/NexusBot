@@ -27,19 +27,17 @@ try{
         if(!response.ok)throw new Error(response.status===403?'Sua conta NEXUS não tem acesso ativo.':'Não foi possível validar seu acesso NEXUS.');
         const me=await response.json();
         if(me.uid!==user.uid)throw new Error('Identidade NEXUS não conferiu.');
-        if(!user.refreshToken)throw new Error('Não foi possível preparar a sessão do Bot na nuvem.');
-        const cloud=await fetch('/api/auth/cloud-session',{
-          method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-          body:JSON.stringify({refresh_token:user.refreshToken}),cache:'no-store'
-        });
-        if(!cloud.ok&&cloud.status!==503)throw new Error('Não foi possível preparar a sessão do Bot na nuvem.');
-        // A sessão Firebase/NEXUS já foi validada por /api/auth/me. Uma indisponibilidade
-        // temporária ao renovar a sessão cloud não deve devolver o usuário à tela de login.
         if(globalThis.NEXUS_BOT_UID && globalThis.NEXUS_BOT_UID!==me.uid){location.reload();return;}
         globalThis.NEXUS_BOT_UID=me.uid;
         carregar();
         botGate.hidden=true;
         document.body.classList.add('bot-authenticated');
+        if(user.refreshToken){
+          void fetch('/api/auth/cloud-session',{
+            method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+            body:JSON.stringify({refresh_token:user.refreshToken}),cache:'no-store'
+          }).catch(()=>{});
+        }
         void syncCloudBotState();
         void enableStopPush();
       }catch(error){botAuthError(error.message||'Falha ao verificar acesso NEXUS.');}
