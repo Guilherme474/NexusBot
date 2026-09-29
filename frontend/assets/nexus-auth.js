@@ -32,7 +32,9 @@ try{
           method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
           body:JSON.stringify({refresh_token:user.refreshToken}),cache:'no-store'
         });
-        if(!cloud.ok)throw new Error('Não foi possível preparar a sessão do Bot na nuvem.');
+        if(!cloud.ok&&cloud.status!==503)throw new Error('Não foi possível preparar a sessão do Bot na nuvem.');
+        // A sessão Firebase/NEXUS já foi validada por /api/auth/me. Uma indisponibilidade
+        // temporária ao renovar a sessão cloud não deve devolver o usuário à tela de login.
         if(globalThis.NEXUS_BOT_UID && globalThis.NEXUS_BOT_UID!==me.uid){location.reload();return;}
         globalThis.NEXUS_BOT_UID=me.uid;
         carregar();
