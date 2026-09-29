@@ -67,6 +67,16 @@ try{
   });
   document.addEventListener('click',()=>{if(accountMenuPopover){accountMenuPopover.hidden=true;accountMenuBtn?.setAttribute('aria-expanded','false');}});
   accountMenuPopover?.addEventListener('click',e=>e.stopPropagation());
+  const accountMenuBtn=document.getElementById('accountMenuBtn');
+  const accountMenuPopover=document.getElementById('accountMenuPopover');
+  accountMenuBtn?.addEventListener('click',e=>{
+    e.stopPropagation();
+    const open=!accountMenuPopover.hidden;
+    accountMenuPopover.hidden=open;
+    accountMenuBtn.setAttribute('aria-expanded',String(!open));
+  });
+  document.addEventListener('click',()=>{if(accountMenuPopover){accountMenuPopover.hidden=true;accountMenuBtn?.setAttribute('aria-expanded','false');}});
+  accountMenuPopover?.addEventListener('click',e=>e.stopPropagation());
   document.getElementById('botLogout').addEventListener('click',async()=>{
     await auth.signOut();
     location.reload();
