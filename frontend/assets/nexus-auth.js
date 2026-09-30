@@ -16,8 +16,7 @@ const nexusBotFirebaseConfig={
 try{
   if(!globalThis.firebase?.apps?.length)firebase.initializeApp(nexusBotFirebaseConfig);
   const auth=firebase.auth();
-  await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-  auth.onAuthStateChanged(async user=>{
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(()=>auth.onAuthStateChanged(async user=>{
     if(!user)return;
     try{
       const token=await user.getIdToken();
@@ -37,5 +36,5 @@ try{
       void syncCloudBotState();
       void enableStopPush();
     }catch(_){}
-  });
+  }));
 }catch(_){}
