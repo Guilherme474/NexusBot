@@ -11,13 +11,17 @@ globalThis.NEXUS_BOT_TOKEN=null;
     };
     if(!firebase.apps.length)firebase.initializeApp(config);
     const auth=firebase.auth();
+    let authResolved=false,resolveAuth;
+    const authReady=new Promise(function(resolve){resolveAuth=resolve;});
     globalThis.NEXUS_BOT_TOKEN=async function(){
+      if(!authResolved)await authReady;
       const user=auth.currentUser;
       if(!user)throw new Error("Abra o Bot pela sua conta NEXUS Binary conectada.");
       globalThis.NEXUS_BOT_UID=user.uid;
       return user.getIdToken();
     };
     auth.onAuthStateChanged(function(user){
+      if(!authResolved){authResolved=true;resolveAuth();}
       globalThis.NEXUS_BOT_UID=user?user.uid:null;
     });
   }catch(_){}
