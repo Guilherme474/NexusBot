@@ -8,9 +8,9 @@
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style3.css?v=20260929.headerfix4">
 <style>
-  body:not(.bot-authenticated) > :not(#botAuthGate) { visibility:hidden }
-  #botAuthGate[hidden] { display:none!important }
-  #botAuthGate { position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#05070d;color:#f4f7ff }
+  
+  
+  
   .bot-auth-card { width:min(100%,400px);padding:28px;border:1px solid #284563;border-radius:20px;background:#101b29;box-shadow:0 24px 80px #0009 }
   .bot-auth-card h1 { font-size:23px;margin:0 0 8px }
   .bot-auth-card p { color:#b5c6db;font-size:14px;line-height:1.5 }
@@ -18,31 +18,11 @@
   .bot-auth-card input { width:100%;box-sizing:border-box;padding:13px;border-radius:9px;border:1px solid #476076;background:#091320;color:white;font-size:16px }
   .bot-auth-card button { margin-top:18px;width:100%;padding:13px;border:0;border-radius:10px;background:#0977f6;color:#fff;font-weight:700;cursor:pointer }
   .bot-auth-card .secondary {background:none;border:1px solid #476076;margin-top:9px}
-  #botLogout { border:1px solid #476076;border-radius:8px;background:none;color:#eaf2ff;padding:7px 10px;cursor:pointer }
-.account-menu{position:relative;order:-1}.account-menu>button{width:34px;height:34px;border:1px solid #476076;border-radius:10px;background:#091320;color:#eaf2ff;font-size:22px;line-height:1;display:grid;place-items:center;padding:0}.account-menu-popover{position:absolute;top:40px;left:0;z-index:1000;min-width:145px;padding:6px;border:1px solid #284563;border-radius:11px;background:#101b29;box-shadow:0 12px 34px #0008}.account-menu-popover[hidden]{display:none!important}.account-menu-popover #botLogout{width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;color:#eaf2ff;white-space:nowrap}.account-menu-popover #botLogout:hover{background:#17283a}
-.account-menu{position:relative;order:-1}.account-menu>button{width:34px;height:34px;border:1px solid #476076;border-radius:10px;background:#091320;color:#eaf2ff;font-size:22px;line-height:1;display:grid;place-items:center;padding:0}.account-menu-popover{position:absolute;top:40px;left:0;z-index:1000;min-width:145px;padding:6px;border:1px solid #284563;border-radius:11px;background:#101b29;box-shadow:0 12px 34px #0008}.account-menu-popover[hidden]{display:none!important}.account-menu-popover #botLogout{width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;color:#eaf2ff;white-space:nowrap}
-</style>
-</head>
-<!-- account-menu-release: 20260929-2317 -->
-<body>
-<div id="botAuthGate" role="dialog" aria-modal="true" aria-label="Acesso NEXUS">
-  <div class="bot-auth-card">
-    <h1>NEXUS Bot</h1>
-    <p id="botAuthMessage">Verificando sua conta NEXUS…</p>
-    <form id="botAuthForm">
-      <label for="botAuthEmail">E-mail da conta NEXUS</label>
-      <input id="botAuthEmail" type="email" autocomplete="username" required>
-      <label for="botAuthPassword">Senha</label>
-      <input id="botAuthPassword" type="password" autocomplete="current-password" required>
-      <button type="submit">ENTRAR</button>
-    </form>
-    <button type="button" class="secondary" id="botSwitchAccount">Trocar conta</button>
-  </div>
-</div>
-<script>try{if(window.self!==window.top)document.documentElement.classList.add("nexus-embedded")}catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
+  
+catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
   <main class="app">
     <header class="topbar">
-      <div class="account-menu" id="accountMenu"><button id="accountMenuBtn" type="button" aria-label="Menu da conta" aria-expanded="false">⋮</button><div class="account-menu-popover" id="accountMenuPopover" hidden><button id="botLogout" type="button">Sair da conta</button></div></div>
+      
       <div class="brand"><div class="brand-copy"><div class="nx-eye">BINARY INTELLIGENCE</div><div class="nx-brand">NEXUS<span>•</span></div></div></div>
       <div class="topbar-right"><div class="connection"><span class="dot warn" id="connDot"></span><span id="connectionText">Conectando…</span></div><div class="broker-head" id="brokerHead"><div class="broker-copy"><small>CORRETORA</small><b id="brokerName">SEM CONEXÃO</b></div></div></div>
     </header>
@@ -259,6 +239,6 @@
 <script src="/assets/app6.js?v=multiuser-20260928"></script>
 <script src="/assets/app7.js?v=20260922.1800"></script>
 <script src="/assets/app8.js?v=20260925.refresh"></script>
-<script src="/assets/nexus-auth.js?v=20260929.authfix4"></script>
+<script src="/assets/nexus-auth.js?v=20260929.sso-only5"></script>
 </body>
 </html>
