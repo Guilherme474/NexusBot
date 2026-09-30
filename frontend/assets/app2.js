@@ -3,21 +3,11 @@ const $ = id => document.getElementById(id);
 const num = (id, d=0) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
 const chk = id => !!$(id).checked;
 const txt = id => String($(id).value || '').trim();
-let nexusClockOffsetMs=0;
-const agora = () => Date.now()+nexusClockOffsetMs;
-async function sincronizarRelogioServidor(){
-  const sent=Date.now();
-  try{
-    const res=await fetch('/health',{cache:'no-store'});
-    const data=await res.json();
-    const received=Date.now(),server=Number(data?.server_time_ms);
-    if(!Number.isFinite(server))return false;
-    // NTP-style midpoint estimate compensates half of the HTTP round trip.
-    const measured=server-((sent+received)/2);
-    nexusClockOffsetMs=nexusClockOffsetMs===0?measured:(nexusClockOffsetMs*0.7+measured*0.3);
-    return true;
-  }catch(_){return false;}
-}
+// O relógio visual e a contagem regressiva seguem diretamente o relógio
+// do aparelho. Timestamps continuam sendo epoch, portanto não há conversão
+// manual de fuso nem dependência do relógio do servidor/Railway.
+const agora = () => Date.now();
+async function sincronizarRelogioServidor(){ return true; }
 const pad = n => String(n).padStart(2,'0');
 const brl = v => Number(v || 0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
