@@ -211,7 +211,7 @@ async def stop_restoration():
 
 @app.get("/health")
 def health():
-    return {"ok":True,"service":"NEXUS BOT Cloud"}
+    return {"ok":True,"service":"NEXUS BOT Cloud","server_time_ms":int(time.time()*1000)}
 
 
 @app.get("/api/auth/me")
