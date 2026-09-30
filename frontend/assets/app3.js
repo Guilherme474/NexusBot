@@ -18,6 +18,6 @@ function atualizarConexao(){if(!pingPromise){pingPromise=(async()=>{try{const r=
 
 window.addEventListener('DOMContentLoaded',()=>{renderBrokerChoices();const s=$('brokerSelect');if(s)s.addEventListener('change',renderBrokerChoices);});
 
-function atualizarRelogioNexus(){const el=document.getElementById('nexusClock');if(!el)return;const d=new Date();el.textContent=[d.getHours(),d.getMinutes(),d.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':');}
+function atualizarRelogioNexus(){const el=document.getElementById('nexusClock');if(!el)return;const d=new Date(agora());el.textContent=[d.getHours(),d.getMinutes(),d.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':');}
 atualizarRelogioNexus();
 setInterval(atualizarRelogioNexus,250);
