@@ -17,7 +17,12 @@ try{
   if(!globalThis.firebase?.apps?.length)firebase.initializeApp(nexusBotFirebaseConfig);
   const auth=firebase.auth();
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(()=>auth.onAuthStateChanged(async user=>{
-    if(!user)return;
+    if(!user){
+      // No Bot login screen: render the UI instead of leaving a blank page.
+      carregar();
+      document.body.classList.add('bot-authenticated');
+      return;
+    }
     try{
       const token=await user.getIdToken();
       const response=await fetch('/api/auth/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
@@ -35,6 +40,10 @@ try{
       }
       void syncCloudBotState();
       void enableStopPush();
-    }catch(_){}
+    }catch(_){
+      // Authentication/network failure must not blank the integrated Bot shell.
+      carregar();
+      document.body.classList.add('bot-authenticated');
+    }
   }));
 }catch(_){}
