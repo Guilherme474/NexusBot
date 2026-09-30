@@ -3,13 +3,27 @@ const $ = id => document.getElementById(id);
 const num = (id, d=0) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
 const chk = id => !!$(id).checked;
 const txt = id => String($(id).value || '').trim();
-const agora = () => Date.now();
+let nexusClockOffsetMs=0;
+const agora = () => Date.now()+nexusClockOffsetMs;
+async function sincronizarRelogioServidor(){
+  const sent=Date.now();
+  try{
+    const res=await fetch('/health',{cache:'no-store'});
+    const data=await res.json();
+    const received=Date.now(),server=Number(data?.server_time_ms);
+    if(!Number.isFinite(server))return false;
+    // NTP-style midpoint estimate compensates half of the HTTP round trip.
+    const measured=server-((sent+received)/2);
+    nexusClockOffsetMs=nexusClockOffsetMs===0?measured:(nexusClockOffsetMs*0.7+measured*0.3);
+    return true;
+  }catch(_){return false;}
+}
 const pad = n => String(n).padStart(2,'0');
 const brl = v => Number(v || 0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function hhmm(ts){ const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function hhmmss(ts){ const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
-function diaHoje(){ const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function diaHoje(){ const d = new Date(agora()); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
 function fmtDur(ms){const s=Math.floor(Math.max(0,ms)/1000);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;return h?`${h}h${pad(m)}m`:`${pad(m)}:${pad(ss)}`;}
 function gerarId(){ return `NXS-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`; }
 function comTimeout(promessa, ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),ms);promessa.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
