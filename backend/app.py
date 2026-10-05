@@ -145,7 +145,11 @@ def _bootstrap_user():
 async def authorize_user(request:Request, call_next):
     path=request.url.path
     if not path.startswith("/api/") or path in ("/api/signal","/api/nexus-result","/api/push/public-key"):
-        return await call_next(request)
+        response = await call_next(request)
+        # Embedded pages must receive the current SSO protocol after a deploy.
+        if path in ("/", "/index.html", "/assets/nexus-auth.js"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
     try:
         uid,expires_at=await authenticated_uid(request.headers.get("authorization"))
         with use_user(uid):
