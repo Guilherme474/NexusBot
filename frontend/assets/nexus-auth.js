@@ -2,16 +2,24 @@
 // Firebase persistence belongs to each origin; never assume cross-domain storage.
 globalThis.NEXUS_BOT_UID=null;
 globalThis.NEXUS_BOT_TOKEN=null;
+globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
 (function(){
   const PARENT_ORIGIN='https://nexusbinary.up.railway.app';
   const LOGIN_REQUIRED='Abra o Bot pela sua conta NEXUS Binary conectada.';
+  async function registerCloudSession(identity){
+    if(!identity?.token||typeof identity.refreshToken!=='string'||identity.refreshToken.length<20)throw new Error('Sessão Cloud indisponível. Entre novamente na conta NEXUS.');
+    const response=await fetch('/api/auth/cloud-session',{method:'POST',credentials:'same-origin',headers:{Authorization:'Bearer '+identity.token,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:identity.refreshToken}),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw new Error('Não foi possível validar a sessão Cloud do Bot. Entre novamente na conta NEXUS.');
+    const data=await response.json();if(data?.cloud_session!==true)throw new Error('Sessão Cloud não confirmada.');
+    return true;
+  }
   if(window.parent!==window){
     let pending=null;
     function finish(error,data){
       const request=pending;if(!request)return;
       pending=null;clearTimeout(request.timeout);clearInterval(request.retry);
       if(error){globalThis.NEXUS_BOT_UID=null;request.reject(new Error(error));return;}
-      globalThis.NEXUS_BOT_UID=data.uid;request.resolve(data.token);
+      globalThis.NEXUS_BOT_UID=data.uid;request.resolve(request.cloudSession?data:data.token);
     }
     window.addEventListener('message',function(event){
       if(event.origin!==PARENT_ORIGIN||event.source!==window.parent)return;
@@ -21,17 +29,19 @@ globalThis.NEXUS_BOT_TOKEN=null;
       if(typeof data.uid!=='string'||!data.uid||typeof data.token!=='string'||!data.token){finish(LOGIN_REQUIRED);return;}
       finish(null,data);
     });
-    globalThis.NEXUS_BOT_TOKEN=function(){
-      if(pending)return pending.promise;
+    function requestIdentity(cloudSession=false){
+      if(pending){if(pending.cloudSession===cloudSession)return pending.promise;return pending.promise.then(()=>requestIdentity(cloudSession));}
       let resolve,reject;
       const promise=new Promise(function(ok,fail){resolve=ok;reject=fail;});
       const id=crypto.randomUUID();
-      const request=pending={id,promise,resolve,reject};
-      const send=()=>window.parent.postMessage({type:'NEXUS_BOT_AUTH_REQUEST',requestId:id},PARENT_ORIGIN);
+      const request=pending={id,promise,resolve,reject,cloudSession};
+      const send=()=>window.parent.postMessage({type:'NEXUS_BOT_AUTH_REQUEST',requestId:id,cloudSession},PARENT_ORIGIN);
       request.timeout=setTimeout(()=>finish(LOGIN_REQUIRED),5000);
       request.retry=setInterval(send,300);
       send();return promise;
     };
+    globalThis.NEXUS_BOT_TOKEN=()=>requestIdentity(false);
+    globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=async()=>registerCloudSession(await requestIdentity(true));
     return;
   }
   // Preserve direct-page behavior for an existing Firebase login on this origin.
@@ -42,6 +52,13 @@ globalThis.NEXUS_BOT_TOKEN=null;
     let resolved=false,readyResolve;
     const ready=new Promise(resolve=>{readyResolve=resolve;});
     auth.onAuthStateChanged(user=>{globalThis.NEXUS_BOT_UID=user?user.uid:null;if(!resolved){resolved=true;readyResolve();}});
+    globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=async function(){
+      if(!resolved)await ready;
+      const user=auth.currentUser;if(!user)throw new Error(LOGIN_REQUIRED);
+      const token=await user.getIdToken();
+      if(auth.currentUser!==user)throw new Error(LOGIN_REQUIRED);
+      return registerCloudSession({token,refreshToken:user.refreshToken});
+    };
     globalThis.NEXUS_BOT_TOKEN=async function(){
       if(!resolved)await ready;
       const user=auth.currentUser;

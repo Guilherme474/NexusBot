@@ -108,6 +108,8 @@ async function toggleBotExecutor(){
       if(!ok)return;
       action='new';
     }
+    if(typeof globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION!=='function')throw new Error('Atualize a página para validar a sessão Cloud.');
+    await globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION();
     await garantirSessaoCorretora(modo);
     const localCfg=cfg();
     const saved=await enviarConfigCloud();
