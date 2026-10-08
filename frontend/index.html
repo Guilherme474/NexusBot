@@ -225,6 +225,14 @@ html[data-theme="light"] :is(.nx-bottom,.signal-active-strip){box-shadow:var(--s
 </script>
 <style id="nexus-light-panel-fix">
 /* Light embedded panels and explicit selected controls. */
+/* Match Nexus Binary's soft outlines in light settings. */
+html[data-theme="light"] body #paneConfig :is(.recovery-level,.field,.switch-row,.broker-credentials-card,.settings-title-icon,.recovery-segment,.entry-mode-line,.stop-mode-row,.money-wrap,.percent-wrap,details,input,select){border-color:#dce2e9!important}
+html[data-theme="light"] body #paneConfig .stop-dual-card .stop-mode-row,
+html[data-theme="light"] body #paneConfig .entry-sizing-card .entry-mode-line,
+html[data-theme="light"] body #paneConfig .stop-value-center :is(.money-wrap,.percent-wrap){border-color:#dce2e9!important}
+html[data-theme="light"] body #paneConfig :is(input,select):focus,
+html[data-theme="light"] body #paneConfig :is(.money-wrap,.percent-wrap):focus-within{border-color:#087dc4!important}
+
 html[data-theme="light"] .drawer-backdrop{background:var(--bg)!important}
 html[data-theme="light"].nexus-embedded .drawer-backdrop{padding-bottom:0!important;background:var(--bg)!important}
 html[data-theme="light"] #paneConfig :is(#marketSegment,#timeframeSegment,#recoverySegment,#maxRecoveryCyclesSegment,#postLossModeSegment,.entry-mode-line,.stop-mode-row,.broker-settings) button:is(.active,.is-active,.selected,[aria-pressed="true"]){background:#e3eff9!important;border-color:#a9cce8!important;color:#086da9!important;box-shadow:inset 0 0 0 1px #a9cce8!important}
