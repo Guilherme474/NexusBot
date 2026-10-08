@@ -223,6 +223,15 @@ html[data-theme="light"] :is(.nx-bottom,.signal-active-strip){box-shadow:var(--s
   if(window.parent!==window)window.parent.postMessage({type:'NEXUS_THEME_READY'},parentOrigin);
 })();
 </script>
+<style id="nexus-light-panel-fix">
+/* Light embedded panels and explicit selected controls. */
+html[data-theme="light"] .drawer-backdrop{background:var(--bg)!important}
+html[data-theme="light"].nexus-embedded .drawer-backdrop{padding-bottom:0!important;background:var(--bg)!important}
+html[data-theme="light"] #paneConfig :is(#marketSegment,#timeframeSegment,#recoverySegment,#maxRecoveryCyclesSegment,#postLossModeSegment,.entry-mode-line,.stop-mode-row,.broker-settings) button:is(.active,.is-active,.selected,[aria-pressed="true"]){background:#e3eff9!important;border-color:#a9cce8!important;color:#086da9!important;box-shadow:inset 0 0 0 1px #a9cce8!important}
+html[data-theme="light"] #paneConfig :is(#marketSegment,#timeframeSegment,#recoverySegment,#maxRecoveryCyclesSegment,#postLossModeSegment,.entry-mode-line,.stop-mode-row,.broker-settings) button:is(.active,.is-active,.selected,[aria-pressed="true"]) :is(b,small,span){color:#086da9!important}
+html[data-theme="light"] body #paneConfig .entry-sizing-card .entry-mode-line>button:is(.active,.is-active,[aria-pressed="true"]){background:#e3eff9!important;color:#086da9!important;box-shadow:inset 0 0 0 1px #a9cce8!important}
+html[data-theme="light"] body #paneConfig .stop-dual-card .stop-mode-row>button:is(.active,.is-active,[aria-pressed="true"]){background:#e3eff9!important;color:#086da9!important;box-shadow:inset 0 0 0 1px #a9cce8!important}
+</style>
 </head>
 <body>
 <script>try{if(window.self!==window.top)document.documentElement.classList.add("nexus-embedded")}catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
@@ -456,6 +465,7 @@ html[data-theme="light"] :is(.nx-bottom,.signal-active-strip){box-shadow:var(--s
 <script src="/assets/app8.js?v=20260930.clock-sync1"></script>
 </body>
 </html>
+
 
 
 
