@@ -1,6 +1,19 @@
 // ---------- 2) Utilidades ----------
 const $ = id => document.getElementById(id);
-const num = (id, d=0) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+function parseInitialBalance(value){
+  let s=String(value??'').trim().replace(/^R\$\s*/i,'').replace(/\s/g,'');
+  if(!s)return NaN;
+  if(s.includes(',')){
+    if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(s))return NaN;
+    s=s.replace(/\./g,'').replace(',','.');
+  }else if(/^\d{1,3}(?:\.\d{3})+$/.test(s)){
+    s=s.replace(/\./g,'');
+  }else if(!/^\d+(?:\.\d{1,2})?$/.test(s))return NaN;
+  return Number(s);
+}
+const initialBalanceInput=$('initialBalance');
+if(initialBalanceInput){initialBalanceInput.type='text';initialBalanceInput.inputMode='decimal';}
+const num = (id, d=0) => { const v = id==='initialBalance'?parseInitialBalance($(id).value):parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
 const chk = id => !!$(id).checked;
 const txt = id => String($(id).value || '').trim();
 // O relógio visual e a contagem regressiva seguem diretamente o relógio
@@ -39,4 +52,4 @@ function log(tipo,msg){eventos.unshift({ts:agora(),tipo,msg});if(eventos.length>
 let audioCtx=null;
 function bip(tipo){try{if(!cfg().sound)return;audioCtx=audioCtx||new(globalThis.AudioContext||globalThis.webkitAudioContext)();const seq=tipo==='alerta'?[[880,.16],[660,.16],[880,.26]]:tipo==='ok'?[[660,.1],[880,.16]]:[[520,.08]];let t=audioCtx.currentTime;for(const[f,d]of seq){const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+d);t+=d+.04;}}catch(e){}}
 function salvar(){try{const campos={};for(const id of CAMPOS_VAL)campos[id]=$(id).value;for(const id of CAMPOS_CHK)campos[id]=chk(id);localStorage.setItem(STORE_KEY,JSON.stringify({v:3,dia:diaAtual,modo,campos,contas,eventos:eventos.slice(0,100)}));}catch(e){if(storageOk){storageOk=false;renderTudo();}}}
-function carregar(){try{const raw=localStorage.getItem(STORE_KEY);if(!raw)return;const d=JSON.parse(raw);if(['demo','real'].includes(d.modo))modo=d.modo;for(const[id,v]of Object.entries(d.campos||{})){if(!$(id))continue;if(CAMPOS_CHK.includes(id))$(id).checked=!!v;else $(id).value=v;}if(d.dia===diaHoje()){contas.demo=Object.assign(novaConta(1000),d.contas.demo);contas.real=Object.assign(novaConta(1000),d.contas.real);(d.eventos||[]).slice().reverse().forEach(e=>eventos.unshift(e));for(const t of contas.real.trades){if(t.status==='ABERTA')t.status='INCERTA';}const pend=contas.real.trades.filter(t=>t.status==='INCERTA').length;log('info','Sessão de hoje restaurada. O bot automático sempre volta DESLIGADO.');if(pend)log('warn',`${pend} ordem(ns) real(is) sem confirmação: confira na corretora.`);}}catch(e){}}
+function carregar(){try{const raw=localStorage.getItem(STORE_KEY);if(!raw)return;const d=JSON.parse(raw);if(['demo','real'].includes(d.modo))modo=d.modo;for(const[id,v]of Object.entries(d.campos||{})){if(!$(id))continue;if(CAMPOS_CHK.includes(id))$(id).checked=!!v;else $(id).value=v;}if(d.dia===diaHoje()){contas.demo=Object.assign(novaConta(1000),d.contas.demo);contas.real=Object.assign(novaConta(1000),d.contas.real);const rawInitial=String(d.campos?.initialBalance??'').trim();const correctedInitial=parseInitialBalance(rawInitial);if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(rawInitial)&&Number.isFinite(correctedInitial)&&contas.demo.initial===parseFloat(rawInitial)){contas.demo.initial=correctedInitial;}(d.eventos||[]).slice().reverse().forEach(e=>eventos.unshift(e));for(const t of contas.real.trades){if(t.status==='ABERTA')t.status='INCERTA';}const pend=contas.real.trades.filter(t=>t.status==='INCERTA').length;log('info','Sessão de hoje restaurada. O bot automático sempre volta DESLIGADO.');if(pend)log('warn',`${pend} ordem(ns) real(is) sem confirmação: confira na corretora.`);}}catch(e){}}
