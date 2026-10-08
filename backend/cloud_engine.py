@@ -68,6 +68,7 @@ class State:
     session_id: Optional[str]=None
     session_started_at: Optional[float]=None
     session_status: str="IDLE"
+    post_loss_by_timeframe: dict=field(default_factory=dict)
     post_loss_waiting: bool=False
     post_loss_required: int=0
     post_loss_wins: int=0
@@ -147,6 +148,7 @@ def _persist_config():
                 "day_profit":st.day_profit,"accumulated_loss":st.accumulated_loss,
                 "sessions":st.sessions[:500],"session_id":st.session_id,
                 "session_started_at":st.session_started_at,"session_status":st.session_status,
+                "post_loss_by_timeframe":st.post_loss_by_timeframe,
                 "post_loss_waiting":st.post_loss_waiting,"post_loss_required":st.post_loss_required,
                 "post_loss_wins":st.post_loss_wins,"post_loss_advanced_level":st.post_loss_advanced_level,
                 "post_loss_started_at":st.post_loss_started_at,
@@ -192,6 +194,7 @@ def _restore_config(st):
             st.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
             st.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
             st.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
+            _restore_post_loss_timeframes(st,data)
             st.nexus_results_seen=set(data.get("nexus_results_seen") or [])
             st.seen=set(data.get("seen") or [])
             st.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
@@ -264,6 +267,7 @@ def _new_session():
     state.last_signal_decision=None
     state.execution=None
     state.queue.clear()
+    state.post_loss_by_timeframe={}
     state.post_loss_waiting=False
     state.post_loss_required=0
     state.post_loss_wins=0
@@ -274,32 +278,60 @@ def _new_session():
     state.recovery_target=None
     state.recovery_wins_remaining=0
 
-def _post_loss_required_after_loss():
+def _empty_post_loss():
+    return {"waiting":False,"required":0,"wins":0,"advanced_level":0,"started_at":0.0}
+
+def _post_loss_bucket(expiry):
+    return state.post_loss_by_timeframe.setdefault(expiry,_empty_post_loss())
+
+def _sync_post_loss_summary(st=None):
+    st=st if st is not None else state
+    active=[v for v in st.post_loss_by_timeframe.values() if v["waiting"]]
+    st.post_loss_waiting=bool(active)
+    st.post_loss_required=sum(v["required"] for v in active)
+    st.post_loss_wins=sum(v["wins"] for v in active)
+    st.post_loss_started_at=min((v["started_at"] for v in active),default=0.0)
+    st.post_loss_advanced_level=max((v["advanced_level"] for v in st.post_loss_by_timeframe.values()),default=0)
+
+def _restore_post_loss_timeframes(st,data):
+    saved=data.get("post_loss_by_timeframe")
+    if isinstance(saved,dict):
+        st.post_loss_by_timeframe={tf:{**_empty_post_loss(),**saved[tf]} for tf in ("M1","M5") if isinstance(saved.get(tf),dict)}
+    else:
+        # Attribute the legacy shared wait only to the executed loss that began it.
+        # Restart observed wins because old wins may belong to the other timeframe.
+        latest=next((h for h in st.history if h.get("result")=="LOSS"),None)
+        tf=(latest or {}).get("signal",{}).get("expiry")
+        st.post_loss_by_timeframe={}
+        if tf in ("M1","M5"):
+            v=_empty_post_loss()
+            v.update(waiting=st.post_loss_waiting,required=st.post_loss_required,
+                     advanced_level=st.post_loss_advanced_level,started_at=st.post_loss_started_at)
+            st.post_loss_by_timeframe[tf]=v
+    _sync_post_loss_summary(st)
+
+def _post_loss_required_after_loss(expiry):
     mode=state.config.post_loss_mode
     if mode=="OFF": return 0
-    if mode=="W1": return 1
-    if mode=="W2": return 2
-    if mode=="W3": return 3
-    # ADVANCED sequence after executed BOT losses: 2 -> 4 -> 6, repeating.
-    # Any executed BOT WIN resets the sequence, so the next LOSS starts at 2 again.
+    if mode in ("W1","W2","W3"): return int(mode[1])
+    bucket=_post_loss_bucket(expiry)
     sequence=(2,4,6)
-    index=max(0,int(state.post_loss_advanced_level or 0))
-    required=sequence[index % len(sequence)]
-    state.post_loss_advanced_level=(index+1) % len(sequence)
-    return required
+    index=max(0,int(bucket["advanced_level"]))
+    bucket["advanced_level"]=(index+1)%len(sequence)
+    return sequence[index%len(sequence)]
 
-def _begin_post_loss_wait():
-    required=_post_loss_required_after_loss()
-    state.post_loss_waiting=required>0
-    state.post_loss_required=required
-    state.post_loss_wins=0
-    state.post_loss_started_at=time.time() if state.post_loss_waiting else 0.0
-    if state.post_loss_waiting:
-        state.status=f"AGUARDANDO {required} WIN{'S' if required!=1 else ''} DO NEXUS PÓS LOSS"
+def _begin_post_loss_wait(expiry):
+    required=_post_loss_required_after_loss(expiry)
+    bucket=_post_loss_bucket(expiry)
+    bucket.update(waiting=required>0,required=required,wins=0,
+                  started_at=time.time() if required else 0.0)
+    _sync_post_loss_summary()
+    if bucket["waiting"]: state.status=_post_loss_status()
 
 def _post_loss_status():
-    remaining=max(0,state.post_loss_required-state.post_loss_wins)
-    return f"AGUARDANDO {remaining} WIN{'S' if remaining!=1 else ''} DO NEXUS PÓS LOSS"
+    waits=[f'{tf}: AGUARDANDO {max(0,v["required"]-v["wins"])} WINS DO NEXUS PÓS LOSS'
+           for tf,v in state.post_loss_by_timeframe.items() if v["waiting"]]
+    return " • ".join(waits) or "AGUARDANDO SINAL DO NEXUS"
 
 @router.get("/push/public-key")
 async def push_public_key():
@@ -389,7 +421,7 @@ async def _run_signal(item):
     if not state.enabled: return
     if not await _authorized_to_trade():
         return
-    if state.post_loss_waiting:
+    if _post_loss_bucket(s.expiry)["waiting"]:
         state.status=_post_loss_status()
         log.info("SIGNAL_SKIPPED_POST_LOSS required=%s wins=%s", state.post_loss_required, state.post_loss_wins)
         return
@@ -495,9 +527,10 @@ async def _run_signal(item):
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs})
     if win:
         if c.post_loss_mode=="ADVANCED":
-            state.post_loss_advanced_level=0
+            _post_loss_bucket(s.expiry)["advanced_level"]=0
+            _sync_post_loss_summary()
     else:
-        _begin_post_loss_wait()
+        _begin_post_loss_wait(s.expiry)
     _persist_config()
     if not win and c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
         state.enabled=False
@@ -686,34 +719,34 @@ async def _receive_nexus_result_for_user(r:NexusResult):
     if key in state.nexus_results_seen:
         return {"ok":True,"duplicate":True}
     state.nexus_results_seen.add(key)
-    if not state.post_loss_waiting:
+    expiry=r.expiry
+    if expiry not in ("M1","M5"):
+        expiry=next((tf for tf in ("M1","M5") if key.startswith(f"OP-{tf}:")),None)
+    if expiry not in ("M1","M5"):
+        return {"ok":True,"ignored":True,"reason":"missing_timeframe"}
+    bucket=_post_loss_bucket(expiry)
+    if not bucket["waiting"]:
         _persist_config()
         return {"ok":True,"waiting":False}
-    if state.post_loss_started_at and signal_ts and signal_ts<=state.post_loss_started_at:
-        log.warning("POST_LOSS_RESULT_IGNORED_OLD signal_id=%s signal_ts=%s started_at=%s",key,signal_ts,state.post_loss_started_at)
+    if bucket["started_at"] and signal_ts and signal_ts<=bucket["started_at"]:
         _persist_config()
         return {"ok":True,"ignored":True,"reason":"signal_before_post_loss"}
     if r.market and r.market!=state.config.market:
         return {"ok":True,"ignored":True}
-    if r.expiry and state.config.timeframe!="AMBOS" and r.expiry!=state.config.timeframe:
+    if state.config.timeframe!="AMBOS" and expiry!=state.config.timeframe:
         return {"ok":True,"ignored":True}
     if r.result in ("WIN_DIRECT","WIN_G1","WIN_G2"):
-        state.post_loss_wins+=1
-        if state.post_loss_wins>=state.post_loss_required:
-            state.post_loss_waiting=False
-            state.post_loss_required=0
-            state.post_loss_wins=0
-            state.post_loss_started_at=0.0
-            state.status="AGUARDANDO SINAL DO NEXUS"
-        else:
-            state.status=_post_loss_status()
+        bucket["wins"]+=1
+        if bucket["wins"]>=bucket["required"]:
+            bucket.update(waiting=False,required=0,wins=0,started_at=0.0)
     elif r.result in ("LOSS","DRAW"):
-        # Pós Loss requires consecutive NEXUS wins. A non-win observed while
-        # waiting only resets the streak; it never changes ADVANCED level.
-        state.post_loss_wins=0
-        state.status=_post_loss_status()
+        bucket["wins"]=0
+    _sync_post_loss_summary()
+    state.status=_post_loss_status()
     _persist_config()
-    return {"ok":True,"waiting":state.post_loss_waiting,"required":state.post_loss_required,"wins":state.post_loss_wins}
+    return {"ok":True,"expiry":expiry,"waiting":bucket["waiting"],
+            "required":bucket["required"],"wins":bucket["wins"]}
+
 
 class StartRequest(BaseModel):
     action: Literal["auto","continue","new"]="auto"
@@ -861,7 +894,9 @@ async def get_state():
             "sessions":state.sessions[:100],
             "session_id":state.session_id,"session_started_at":state.session_started_at,
             "session_status":state.session_status,
+            "post_loss_by_timeframe":state.post_loss_by_timeframe,
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
+
 
