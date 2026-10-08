@@ -152,6 +152,7 @@ def _persist_config():
                 "post_loss_started_at":st.post_loss_started_at,
                 "nexus_results_seen":list(st.nexus_results_seen)[-2000:],
                 "seen":list(st.seen)[-2000:],"recovery_cycles":st.recovery_cycles,
+                "recovery_cycles_version":2,
                 "recovery_chunk":st.recovery_chunk,"recovery_target":st.recovery_target,
                 "recovery_wins_remaining":st.recovery_wins_remaining,
                 "broker_balance":st.broker_balance,"push_subscriptions":st.push_subscriptions,
@@ -194,6 +195,15 @@ def _restore_config(st):
             st.nexus_results_seen=set(data.get("nexus_results_seen") or [])
             st.seen=set(data.get("seen") or [])
             st.recovery_cycles=int(data.get("recovery_cycles",0) or 0)
+            if data.get("recovery_cycles_version") != 2 and st.history:
+                # Migrate the former cumulative count without changing debt,
+                # session results or whether the user has enabled the Bot.
+                st.recovery_cycles=0
+                if st.config.loss_recovery_pct>0 and st.accumulated_loss>0:
+                    for trade in st.history:
+                        if trade.get("result") != "LOSS":
+                            break
+                        st.recovery_cycles+=1
             st.broker=str(data.get("broker") or "IQ Option")
             st.execution=data.get("execution")
             uncertain=st.execution and st.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO")
@@ -459,6 +469,7 @@ async def _run_signal(item):
                 state.recovery_chunk=0.0
                 state.recovery_cycles=0
             elif win:
+                state.recovery_cycles=0
                 state.recovery_wins_remaining=max(1,state.recovery_wins_remaining-1)
             else:
                 state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
@@ -470,6 +481,10 @@ async def _run_signal(item):
         state.recovery_wins_remaining=0
         state.accumulated_loss=0.0
         state.recovery_chunk=0.0
+        state.recovery_cycles=0
+    # A successful operation (direct or Gale) ends the consecutive-loss
+    # streak even when its net profit has not cleared the recovery deficit.
+    if win:
         state.recovery_cycles=0
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
     state.status=label
@@ -484,11 +499,12 @@ async def _run_signal(item):
     else:
         _begin_post_loss_wait()
     _persist_config()
-    if c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
+    if not win and c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
         state.enabled=False
         state.queue.clear()
         state.session_status="RECOVERY_LIMIT"
-        state.status=f"LIMITE DE CICLOS ATINGIDO • {state.recovery_cycles}/{c.max_recovery_cycles}"
+        state.status=f"LIMITE DE CICLOS SEGUIDOS ATINGIDO • {state.recovery_cycles}/{c.max_recovery_cycles}"
+        log.warning("RECOVERY_LIMIT consecutive=%s limit=%s",state.recovery_cycles,c.max_recovery_cycles)
         _persist_config()
         return
     if c.stop_win and state.day_profit>=c.stop_win:
@@ -848,3 +864,4 @@ async def get_state():
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
+
