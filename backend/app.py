@@ -19,6 +19,7 @@ from cloud_engine import (router as cloud_router, bind_executor, current_state,
 from iq_option.main import Adapter as IQAdapter
 from exnova_adapter import Adapter as ExnovaAdapter
 from bullex_adapter import Adapter as BullexAdapter
+from safirion_adapter import Adapter as SafirionAdapter
 from nexus_auth import authenticated_uid, exchange_refresh_token
 
 app=FastAPI(title="NEXUS BOT Cloud", version="12.0")
@@ -26,7 +27,7 @@ app.include_router(cloud_router)
 LEGACY_CREDENTIALS_FILE=Path(os.getenv("NEXUS_CREDENTIALS_FILE", "/tmp/nexus_broker_credentials.enc"))
 CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
 BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
-         "bullex":("Bullex",BullexAdapter)}
+         "bullex":("Bullex",BullexAdapter),"safirion":("Safirion",SafirionAdapter)}
 _restoration_task=None
 
 
@@ -128,7 +129,7 @@ def _selected_adapter(broker):
     if key is None:
         raise HTTPException(404, "Corretora indisponível")
     if key not in state.adapters:
-        state.adapters[key]=BROKERS[key][1](state.uid) if key=="bullex" else BROKERS[key][1]()
+        state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion") else BROKERS[key][1]()
         saved=_load_credentials(broker)
         if saved:
             state.adapters[key].email=saved.get("email")
@@ -264,7 +265,7 @@ async def broker_connect(code:str, body:BrokerLogin):
     try:
         result=await adapter.connect(body.email,body.password,body.mode)
         _save_credentials(broker,body.email,body.password)
-        if previous is not adapter and isinstance(previous,BullexAdapter):
+        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         state.broker=broker
         bind_executor(adapter)
@@ -273,7 +274,9 @@ async def broker_connect(code:str, body:BrokerLogin):
             previous.email=previous.password=None
             task=getattr(previous,"_task",None)
             if task: task.cancel(); previous._task=None
-            previous.connected=False; previous.api=None
+            previous.connected=False
+            if not isinstance(previous,(BullexAdapter,SafirionAdapter)):
+                previous.api=None
         return result
     except HTTPException:
         raise
@@ -291,7 +294,7 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     try:
         result=await adapter.connect(saved["email"],saved["password"],mode)
         previous=state.executor
-        if previous is not adapter and isinstance(previous,BullexAdapter):
+        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         state.broker=broker; bind_executor(adapter); _persist_config()
         return result
@@ -318,7 +321,7 @@ def broker_status(code:str):
 async def broker_disconnect(code:str):
     _assert_safe_to_switch()
     adapter=_selected_adapter(_broker_name(code))
-    if code=="bullex":
+    if code in ("bullex","safirion"):
         try:
             await adapter.disconnect()
         except Exception as exc:
@@ -335,3 +338,4 @@ async def broker_disconnect(code:str):
 frontend=Path(__file__).resolve().parent.parent/"frontend"
 if frontend.is_dir():
     app.mount("/",StaticFiles(directory=str(frontend),html=True),name="frontend")
+

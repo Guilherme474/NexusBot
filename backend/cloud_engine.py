@@ -456,14 +456,19 @@ async def _run_signal(item):
         state.execution={"stage":"ENVIANDO_ORDEM","signal":s.model_dump(),"level":level,"amount":value,"at":time.time()}
         _persist_config()
         log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+        broker_args={}
+        if state.broker=="Safirion":
+            duration=300 if s.expiry=="M5" else 60
+            broker_args["expires_at"]=int(_target(s.time)+1)+duration*(level+1)
+            broker_args["min_payout"]=c.min_payout/100
         result=await state.executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
-            expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType)
+            expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType, **broker_args)
         state.execution={"stage":"ORDEM_RESULTADO","signal":s.model_dump(),"level":level,"amount":value,"result":result,"at":time.time()}
         _persist_config()
         log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
         legs.append({"level":level,"amount":value,**result})
-        if result["win"]: break
+        if result["win"] or result.get("draw"): break
         value=round(value*c.gale_multiplier,2)
     # Normalize every leg to NET P/L for the complete operation cycle.
     # Some broker adapters report a losing leg as profit=0 even though the stake
@@ -471,13 +476,16 @@ async def _run_signal(item):
     # Winning adapters already return the net profit of that winning leg.
     leg_profits=[]
     for x in legs:
-        if bool(x.get("win")):
+        if x.get("draw"):
+            leg_profits.append(0.0)
+        elif bool(x.get("win")):
             leg_profits.append(float(x.get("profit",0) or 0))
         else:
             raw=float(x.get("profit",0) or 0)
             leg_profits.append(raw if raw<0 else -float(x.get("amount",0) or 0))
     profit=round(sum(leg_profits),2)
     win=bool(result and result["win"])
+    draw=bool(result and result.get("draw") and profit==0)
     state.day_profit=round(state.day_profit+profit,2)
     balance_after=await _broker_balance()
     if balance_after is None and balance_before is not None:
@@ -503,7 +511,7 @@ async def _run_signal(item):
             elif win:
                 state.recovery_cycles=0
                 state.recovery_wins_remaining=max(1,state.recovery_wins_remaining-1)
-            else:
+            elif profit<0:
                 state.recovery_wins_remaining=_recovery_steps(c.loss_recovery_pct)
                 state.recovery_cycles+=1
         else:
@@ -518,7 +526,7 @@ async def _run_signal(item):
     # streak even when its net profit has not cleared the recovery deficit.
     if win:
         state.recovery_cycles=0
-    label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else "LOSS"
+    label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else ("DRAW" if draw else "LOSS")
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
@@ -529,7 +537,7 @@ async def _run_signal(item):
         if c.post_loss_mode=="ADVANCED":
             _post_loss_bucket(s.expiry)["advanced_level"]=0
             _sync_post_loss_summary()
-    else:
+    elif not draw:
         _begin_post_loss_wait(s.expiry)
     _persist_config()
     if not win and c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
@@ -898,5 +906,6 @@ async def get_state():
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
+
 
 

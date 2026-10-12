@@ -21,6 +21,7 @@ function syncCloudBotState(){
 async function readCloudBotState(){
   try{
     const s=await adapterFetch('/api/state',{timeout:5000});
+    if(typeof hidratarContaCloud==='function')hidratarContaCloud(s);
     cloudStatus=s;
     cloudSessions=Array.isArray(s?.sessions)?s.sessions:[];
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
@@ -44,7 +45,7 @@ async function readCloudBotState(){
           operationType:sig.operationType||'Binária',amount:Number(legs[0]?.amount||0),
           g1:galeLevel>=1,g1Amount:galeLevel>=1?Number(legs[1]?.amount||0):0,
           g2:galeLevel>=2,g2Amount:galeLevel>=2?Number(legs[2]?.amount||0):0,
-          galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':'LOSS',profit:Number(h.profit||0),legs};
+          galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':h.result==='DRAW'?'DRAW':'LOSS',profit:Number(h.profit||0),legs};
       });
     }
     renderTudo();
@@ -171,3 +172,4 @@ window.addEventListener('message',function(e){
   else if(d.target==='sessao'||d.target==='config')navegarAba(d.target);
   else if(d.target==='refresh')void syncCloudBotState();
 });
+
