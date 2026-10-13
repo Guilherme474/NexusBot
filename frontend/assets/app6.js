@@ -100,6 +100,9 @@ async function toggleBotExecutor(){
     await syncCloudBotState();return;
   }
   try{
+    if(!cloud?.enabled&&['ENVIANDO_ORDEM','ORDEM_RESULTADO'].includes(cloud?.execution?.stage)){
+      throw new Error('Existe uma ordem anterior sem confirmação. Confira o histórico na corretora. Depois de 7 minutos do envio, vá em Sessão → Zerar sessão para liberar uma nova ativação. O registro anterior será arquivado; o resultado não será presumido.');
+    }
     let action='auto';
     if(modo==='real'&&['PAUSED','RECOVERY_LIMIT'].includes(cloud?.session_status)&&Array.isArray(cloud.history)&&cloud.history.length){
       const prefix=cloud.session_status==='RECOVERY_LIMIT'?'O limite de ciclos de recuperação foi atingido.':'Existe uma sessão REAL em andamento.';
