@@ -3,6 +3,7 @@
 globalThis.NEXUS_BOT_UID=null;
 globalThis.NEXUS_BOT_TOKEN=null;
 globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
+function nexusSetUser(uid){if(globalThis.NEXUS_BOT_UID!==uid){globalThis.NEXUS_BOT_UID=uid;globalThis.NEXUS_BOT_RESET_UI?.();}}
 (function(){
   const PARENT_ORIGIN='https://nexusbinary.up.railway.app';
   const LOGIN_REQUIRED='Abra o Bot pela sua conta NEXUS Binary conectada.';
@@ -18,8 +19,8 @@ globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
     function finish(error,data){
       const request=pending;if(!request)return;
       pending=null;clearTimeout(request.timeout);clearInterval(request.retry);
-      if(error){globalThis.NEXUS_BOT_UID=null;request.reject(new Error(error));return;}
-      globalThis.NEXUS_BOT_UID=data.uid;request.resolve(request.cloudSession?data:data.token);
+      if(error){nexusSetUser(null);request.reject(new Error(error));return;}
+      nexusSetUser(data.uid);request.resolve(request.cloudSession?data:data.token);
     }
     window.addEventListener('message',function(event){
       if(event.origin!==PARENT_ORIGIN||event.source!==window.parent)return;
@@ -51,7 +52,7 @@ globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
     const auth=firebase.auth();
     let resolved=false,readyResolve;
     const ready=new Promise(resolve=>{readyResolve=resolve;});
-    auth.onAuthStateChanged(user=>{globalThis.NEXUS_BOT_UID=user?user.uid:null;if(!resolved){resolved=true;readyResolve();}});
+    auth.onAuthStateChanged(user=>{nexusSetUser(user?user.uid:null);if(!resolved){resolved=true;readyResolve();}});
     globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=async function(){
       if(!resolved)await ready;
       const user=auth.currentUser;if(!user)throw new Error(LOGIN_REQUIRED);
@@ -63,7 +64,8 @@ globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
       if(!resolved)await ready;
       const user=auth.currentUser;
       if(!user)throw new Error(LOGIN_REQUIRED);
-      globalThis.NEXUS_BOT_UID=user.uid;return user.getIdToken();
+      nexusSetUser(user.uid);return user.getIdToken();
     };
   }catch(_){globalThis.NEXUS_BOT_TOKEN=async function(){throw new Error(LOGIN_REQUIRED);};}
 })();
+

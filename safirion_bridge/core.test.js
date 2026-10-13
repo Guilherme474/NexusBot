@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Bridge,netResult,validateOrder} from './core.js';
+const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
+function setup(t,{badMode=false,profit=18}={}) {
+  const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const calls=[];
+  const factory=async email=>{
+    let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
+    const sdk={shutdown:async()=>{},currentTime:()=>new Date(NOW),
+      wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
+      balances:async()=>({getBalances:()=>[{id:bid,type:badMode?'real':'demo',isMargin:false,amount:100,userId:uid}]}),
+      positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
+      turboOptions:async()=>({getActives:()=>[{id:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,instruments:async()=>({getAvailableForBuyAt:()=>[{expiredAt:new Date(NOW+60000),profitPercent:()=>80}]})}],
+        buy:async(i,d,amount,balance)=>{calls.push({email,amount,balance:balance.id,direction:d});const order={id:123,activeId:1,price:amount};
+          const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return order;}})};
+    return sdk;
+  };
+  const bridge=new Bridge(factory,{directory,now:()=>NOW,pollMs:1});
+  return {bridge,calls,directory,factory};
+}
+function order(id='1'.repeat(32)){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration:1,operation_type:'Binária',expires_at:NOW/1000+60,min_payout:.8};}
+async function done(bridge,id,req){for(let i=0;i<50;i++){const r=bridge.orderStatus(id,req);if(r.state!=='pending')return r;await new Promise(r=>setTimeout(r,2));}assert.fail('pending');}
+test('two customers have independent accounts, balances and identical request IDs',async t=>{
+ const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});await bridge.connect(B,{email:'b',password:'test',mode:'demo'});
+ const req=order();bridge.order(A,req);bridge.order(B,req);
+ assert.equal((await done(bridge,A,req.request_id)).result.profit,8);assert.equal((await done(bridge,B,req.request_id)).result.profit,8);
+ assert.deepEqual(calls.map(x=>x.balance).sort(),[11,22]);await bridge.disconnect(A);assert.equal(bridge.status(B).connected,true);
+});
+test('duplicate delivery and service restart never send a second order',async t=>{
+ const {bridge,calls,directory,factory}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});const req=order();bridge.order(A,req);bridge.order(A,req);await done(bridge,A,req.request_id);
+ const recovered=new Bridge(factory,{directory});assert.equal(recovered.order(A,req).state,'done');assert.equal(calls.length,1);
+ assert.throws(()=>bridge.order(A,{...req,amount:20}),/Identificador/);assert.throws(()=>bridge.orderStatus(B,req.request_id),/desconhecida/);
+});
+test('no fallback from demo to real',async t=>{const {bridge}=setup(t,{badMode:true});await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'demo'}));assert.equal(bridge.status(A).connected,false);});
+test('real mode is gated on server',async t=>{const {bridge}=setup(t);await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'real'}),/REAL bloqueado/);});
+test('missing exact asset, expiry or payout blocks submission',async t=>{
+ const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+61},{min_payout:.9}].entries()){
+ const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
+ assert.equal(calls.length,0);
+});
+test('result cannot belong to another account/order; refund is zero net',()=>{
+ const o={id:9,activeId:1,price:10},p={status:'closed',balanceId:11,orderIds:[9],activeId:1,invest:10,closeProfit:10};
+ assert.equal(netResult(p,o,22),null);assert.equal(netResult({...p,orderIds:[8]},o,11),null);
+ assert.deepEqual(netResult(p,o,11),{order_id:9,profit:0,win:false,draw:true});
+ assert.equal(netResult({...p,closeProfit:0},o,11).profit,-10);
+ assert.throws(()=>netResult({...p,invest:12},o,11),/incompatível/);
+});
+test('decimal stakes accepted; malformed or non-binary orders rejected',()=>{
+ validateOrder({...order(),amount:2.3});assert.throws(()=>validateOrder({...order(),amount:NaN}));assert.throws(()=>validateOrder({...order(),operation_type:'Digital'}));
+});
+test('concurrent account switches cannot change pending order ownership',async t=>{
+ const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});bridge.account(A).busy=true;
+ await assert.rejects(bridge.connect(A,{email:'b',password:'test',mode:'demo'}),/Aguarde/);await assert.rejects(bridge.disconnect(A),/Aguarde/);
+});
