@@ -68,6 +68,7 @@ class State:
     session_id: Optional[str]=None
     session_started_at: Optional[float]=None
     session_status: str="IDLE"
+    m1_direction_inverted: dict=field(default_factory=dict)
     post_loss_by_timeframe: dict=field(default_factory=dict)
     post_loss_waiting: bool=False
     post_loss_required: int=0
@@ -149,6 +150,7 @@ def _persist_config():
                 "sessions":st.sessions[:500],"session_id":st.session_id,
                 "session_started_at":st.session_started_at,"session_status":st.session_status,
                 "post_loss_by_timeframe":st.post_loss_by_timeframe,
+                "m1_direction_inverted":st.m1_direction_inverted,
                 "post_loss_waiting":st.post_loss_waiting,"post_loss_required":st.post_loss_required,
                 "post_loss_wins":st.post_loss_wins,"post_loss_advanced_level":st.post_loss_advanced_level,
                 "post_loss_started_at":st.post_loss_started_at,
@@ -194,6 +196,7 @@ def _restore_config(st):
             st.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
             st.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
             st.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
+            st.m1_direction_inverted={k:v is True for k,v in (data.get("m1_direction_inverted") or {}).items() if k in ("MERCADO","OTC")}
             _restore_post_loss_timeframes(st,data)
             st.nexus_results_seen=set(data.get("nexus_results_seen") or [])
             st.seen=set(data.get("seen") or [])
@@ -430,6 +433,11 @@ async def _run_signal(item):
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
     if state.executor is None: raise RuntimeError("Executor da corretora não configurado")
+    # Freeze one user/market direction for the entire sequence, at execution time.
+    source_direction=s.direction
+    direction_inverted=s.expiry=="M1" and state.m1_direction_inverted.get(s.market,False)
+    if direction_inverted:
+        s=s.model_copy(update={"direction":"PUT" if source_direction=="CALL" else "CALL"})
     state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
     _persist_config()
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
@@ -527,12 +535,18 @@ async def _run_signal(item):
     if win:
         state.recovery_cycles=0
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else ("DRAW" if draw else "LOSS")
+    # Only a fully executed, confirmed losing sequence changes future M1 signals.
+    # No toggles for per-leg losses, draws, skipped signals or order exceptions.
+    if s.expiry=="M1" and label=="LOSS" and len(legs)==c.gale_level+1 and not result.get("draw"):
+        state.m1_direction_inverted[s.market]=not direction_inverted
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     result_ts=time.time()
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
-                            "mode":c.mode,"result":label,"profit":profit,"legs":legs})
+                            "mode":c.mode,"result":label,"profit":profit,"legs":legs,
+                            "source_direction":source_direction,"direction_inverted":direction_inverted,
+                            "next_m1_direction_inverted":state.m1_direction_inverted.get(s.market,False)})
     if win:
         if c.post_loss_mode=="ADVANCED":
             _post_loss_bucket(s.expiry)["advanced_level"]=0
@@ -903,9 +917,12 @@ async def get_state():
             "session_id":state.session_id,"session_started_at":state.session_started_at,
             "session_status":state.session_status,
             "post_loss_by_timeframe":state.post_loss_by_timeframe,
+            "m1_direction_policy":"TOGGLE_AFTER_CONFIRMED_SEQUENCE_LOSS",
+            "m1_direction_inverted":state.m1_direction_inverted,
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
+
 
 
 
