@@ -7,6 +7,22 @@
   <link rel="stylesheet" href="/assets/style1.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style2.css?v=20260922.1650">
 <link rel="stylesheet" href="/assets/style3.css?v=20260924.history-empty1">
+<script id="nexus-bot-theme-sync">
+(function(){
+  function applyNexusTheme(theme){
+    theme=theme==='light'?'light':'dark';
+    document.documentElement.dataset.theme=theme;
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.content=theme==='light'?'#f8fafc':'#05070d';
+  }
+  try{applyNexusTheme(localStorage.getItem('nexus.ui.theme')||'dark');}catch(e){applyNexusTheme('dark');}
+  window.addEventListener('message',function(event){
+    var data=event&&event.data;
+    if(!data||data.type!=='NEXUS_THEME')return;
+    applyNexusTheme(data.theme);
+  });
+})();
+</script>
 <style id="nexus-bot-light-theme">
 html[data-theme="light"] body{background:#f8fafc!important}
 html[data-theme="light"] .topbar{background:#f8fafc!important}
