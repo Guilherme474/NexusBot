@@ -188,7 +188,7 @@ class Adapter:
         raw_asset=asset
         asset=self._asset_code(asset)
         direction=str(direction).lower()
-        self._trace("PREPARANDO",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode)
+        self._trace("PREPARANDO",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=False)
         try:
             await self.ensure_connected(mode)
             if mode!=self.mode:
@@ -197,7 +197,9 @@ class Adapter:
             kind=str(operation_type).lower()
             if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
             asset=self._resolve_asset(asset) if "digital" in kind else self._resolve_binary_asset(asset,expiration)
-            self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode)
+            # From this point the broker request may reach IQ Option. If the
+            # transport fails, keep the operation blocked until it is checked.
+            self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=True)
             if "digital" in kind:
                 result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
             else:
@@ -206,8 +208,10 @@ class Adapter:
                 raise RuntimeError(f"Resposta inválida ao enviar ordem: {result!r}")
             ok,oid=result[0],result[1]
             if not ok or oid in (None,False,""):
+                self._trace("ORDEM_RECUSADA",asset=asset,direction=direction,amount=amount,
+                            expiration=expiration,mode=mode,submitted=False,broker_response=repr(oid))
                 raise RuntimeError(f"Ordem recusada pela IQ Option: {oid!r}")
-            self._trace("ORDEM_CONFIRMADA",asset=asset,order_id=str(oid),direction=direction,amount=amount,expiration=expiration,mode=mode)
+            self._trace("ORDEM_CONFIRMADA",asset=asset,order_id=str(oid),direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=True)
             if "digital" in kind:
                 profit=await asyncio.to_thread(self.api.check_win_digital_v2,oid)
             else:
@@ -218,7 +222,8 @@ class Adapter:
             return {"order_id":oid,"win":profit>0,"profit":profit}
         except Exception as e:
             self.last_error=str(e)
-            self._trace("ERRO_ORDEM",asset=asset or raw_asset,error=str(e),mode=mode)
+            submitted=bool(self.execution.get("submitted",False))
+            self._trace("ERRO_ORDEM",asset=asset or raw_asset,error=str(e),mode=mode,submitted=submitted)
             raise
 
 adapter=Adapter()
