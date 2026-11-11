@@ -2,10 +2,13 @@
 import copy
 import importlib.util
 import sys
+import time
 import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+SHARED_ACCOUNT = {"id": None}
 
 
 def load_adapter():
@@ -35,8 +38,15 @@ class BrokerStub:
         self.calls = []
         self.orders = []
         self.accept_order = True
+        self.account_id = "account-" + str(id(self))
+        self.order_accounts = []
         self.profits = {"CHFJPY-OTC": {"turbo": .82}, "EURCHF-OTC": {"turbo": .82},
                         "EURUSD": {"turbo": .82}, "EURUSD-OTC": {"turbo": .82}}
+
+    def change_balance(self, mode):
+        # Simulate iqoptionapi.global_value.balance_id, shared by all users.
+        SHARED_ACCOUNT["id"] = self.account_id
+        time.sleep(.01)
 
     def check_connect(self):
         return True
@@ -57,8 +67,10 @@ class BrokerStub:
         raise AssertionError("Reuse the response already fetched for payout")
 
     def buy(self, amount, asset, direction, expiration):
-        # Matches stable_api.buy: the actual request uses the shared opcode map.
+        # Matches stable_api.buy: the actual request uses shared account state.
         active_id = self.actives[asset]
+        self.order_accounts.append(SHARED_ACCOUNT["id"])
+        time.sleep(.01)
         self.orders.append({"active_id": active_id, "asset": asset, "amount": amount,
                             "direction": direction, "expiration": expiration})
         return (True, "offline-order") if self.accept_order else (False, "market is closed")
@@ -103,6 +115,16 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["profit"], 8.2)
         self.assertEqual(broker.calls, ["get_all_profit", "get_all_profit"])
         self.assertEqual(len(broker.orders), 2)
+
+    async def test_multiuser_orders_restore_their_own_demo_balance_before_buy(self):
+        response = catalog({"CHFJPY-OTC": 90001})
+        adapter_a, broker_a = self.adapter(response)
+        adapter_b, broker_b = self.adapter(response)
+        await adapter_a.payout("CHF/JPY-OTC")
+        await adapter_b.payout("CHF/JPY-OTC")
+        await asyncio.gather(self.order(adapter_a), self.order(adapter_b))
+        self.assertEqual(broker_a.order_accounts, [broker_a.account_id])
+        self.assertEqual(broker_b.order_accounts, [broker_b.account_id])
 
     async def test_current_catalog_replaces_obsolete_static_id(self):
         adapter, broker = self.adapter(catalog({"EURUSD": 90003}))
