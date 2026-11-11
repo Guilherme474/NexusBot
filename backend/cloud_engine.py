@@ -588,16 +588,22 @@ async def _worker():
             await asyncio.sleep(.2)
         except asyncio.CancelledError: raise
         except Exception as e:
-            if state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO"):
-                # A transport failure after submission cannot prove the broker
-                # rejected the order. Keep the stage to block a second entry.
+            adapter_execution=getattr(state.executor,"execution",{}) if state.executor is not None else {}
+            submission_uncertain=bool(adapter_execution.get("submitted",False))
+            if (state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO")
+                    and submission_uncertain):
+                # The broker request may have reached IQ Option. Never retry it
+                # automatically: the user must verify the order first.
                 state.enabled=False
                 state.session_status="PAUSED"
                 state.status="ORDEM SEM CONFIRMAÇÃO • confira na corretora"
-                state.execution={**state.execution,"error":str(e)}
+                state.execution={**state.execution,"error":str(e),"broker_stage":adapter_execution.get("stage")}
             else:
+                # Failures before submission are not uncertain orders. Surface
+                # the actual cause instead of reporting a false confirmation timeout.
                 state.status=f"ERRO DE EXECUÇÃO • {e}"
-                state.execution={"stage":"ERRO","error":str(e),"at":time.time()}
+                state.execution={"stage":"ERRO","error":str(e),"broker_stage":adapter_execution.get("stage"),
+                                 "submitted":False,"at":time.time()}
             _persist_config()
             log.exception("EXECUTION_ERROR %s", e)
             await asyncio.sleep(1)
