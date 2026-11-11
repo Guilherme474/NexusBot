@@ -373,16 +373,20 @@ async def _push_stop(kind):
 async def _broker_balance():
     if state.executor is None: return None
     try:
-        # Garanta que a sessão da corretora esteja no mesmo modo selecionado
-        # no NEXUS antes de consultar o saldo. Sem isso, uma conexão ainda em
-        # PRACTICE pode devolver o saldo DEMO mesmo com o Bot configurado REAL.
-        ensure=getattr(state.executor,"ensure_connected",None)
-        if callable(ensure):
-            await ensure(state.config.mode)
-        api=getattr(state.executor,"api",None)
-        getter=getattr(api,"get_balance",None)
-        if not callable(getter): return None
-        value=round(float(await asyncio.to_thread(getter)),2)
+        # IQ Option's SDK keeps balance_id globally; its adapter must select
+        # the owning user's account and read the balance atomically.
+        adapter_getter=getattr(state.executor,"get_balance",None)
+        if callable(adapter_getter):
+            raw=await adapter_getter(state.config.mode)
+        else:
+            ensure=getattr(state.executor,"ensure_connected",None)
+            if callable(ensure):
+                await ensure(state.config.mode)
+            api=getattr(state.executor,"api",None)
+            getter=getattr(api,"get_balance",None)
+            if not callable(getter): return None
+            raw=await asyncio.to_thread(getter)
+        value=round(float(raw),2)
         if value>=0:
             state.broker_balance=value
             return value
