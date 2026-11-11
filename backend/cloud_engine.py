@@ -589,7 +589,7 @@ async def _worker():
         except asyncio.CancelledError: raise
         except Exception as e:
             adapter_execution=getattr(state.executor,"execution",{}) if state.executor is not None else {}
-            submission_uncertain=bool(adapter_execution.get("submitted",False))
+            submission_uncertain=bool(adapter_execution.get("submitted",True))
             if (state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO")
                     and submission_uncertain):
                 # The broker request may have reached IQ Option. Never retry it
