@@ -61,6 +61,8 @@ class Adapter:
         # Buyv3 reads iqoptionapi.global_value.balance_id, shared by all users.
         with _IQ_API_LOCK:
             self.api.change_balance("REAL" if mode=="real" else "PRACTICE")
+            self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,
+                        expiration=expiration,mode=mode,submitted=True)
             if digital:
                 return self.api.buy_digital_spot(asset,amount,direction,expiration)
             return self.api.buy(amount,asset,direction,expiration)
@@ -237,7 +239,8 @@ class Adapter:
             asset=self._resolve_asset(asset) if "digital" in kind else self._resolve_binary_asset(asset,expiration)
             # From this point the broker request may reach IQ Option. If the
             # transport fails, keep the operation blocked until it is checked.
-            self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=True)
+            self._trace("PREPARANDO_ENVIO",asset=asset,direction=direction,amount=amount,
+                        expiration=expiration,mode=mode,submitted=False)
             result=await asyncio.to_thread(self._submit_order_sync,mode,asset,amount,direction,expiration,"digital" in kind)
             if not isinstance(result,(tuple,list)) or len(result)<2:
                 raise RuntimeError(f"Resposta inválida ao enviar ordem: {result!r}")
