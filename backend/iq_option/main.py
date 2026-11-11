@@ -1,5 +1,9 @@
-import asyncio, logging, math, os, time
+import asyncio, logging, math, os, time, threading
 from typing import Literal, Optional
+
+# iqoptionapi stores balance_id and several response maps at module/class scope.
+# Serialize account-sensitive SDK calls across all per-user adapters.
+_IQ_API_LOCK = threading.RLock()
 
 try:
     from iqoptionapi.stable_api import IQ_Option
@@ -26,20 +30,56 @@ class Adapter:
         return self.status()
 
     def _connect_sync(self):
-        self._binary_catalog={}
-        self._binary_quotes={}
-        self.api=IQ_Option(self.email,self.password)
-        ok,reason=self.api.connect()
-        if not ok:
-            self.connected=False; self.last_error=str(reason); raise RuntimeError(str(reason))
-        self.api.change_balance("REAL" if self.mode=="real" else "PRACTICE")
-        self.connected=True; self.last_error=None; self.last_ok=time.time()
+        with _IQ_API_LOCK:
+            self._binary_catalog={}
+            self._binary_quotes={}
+            self.api=IQ_Option(self.email,self.password)
+            ok,reason=self.api.connect()
+            if not ok:
+                self.connected=False; self.last_error=str(reason); raise RuntimeError(str(reason))
+            self.api.change_balance("REAL" if self.mode=="real" else "PRACTICE")
+            self.connected=True; self.last_error=None; self.last_ok=time.time()
+
+    def _check_connect_sync(self):
+        with _IQ_API_LOCK:
+            return bool(self.api and self.api.check_connect())
+
+    def _change_balance_sync(self, mode):
+        with _IQ_API_LOCK:
+            self.api.change_balance("REAL" if mode=="real" else "PRACTICE")
+
+    def _read_payout_sync(self, api):
+        with _IQ_API_LOCK:
+            profits=api.get_all_profit()
+            if api is not self.api:
+                raise RuntimeError("Sessão da corretora mudou durante a consulta do payout")
+            self._sync_binary_assets()
+            return profits
+
+    def _submit_order_sync(self, mode, asset, amount, direction, expiration, digital):
+        # Re-select this adapter's account immediately before buy(). The SDK's
+        # Buyv3 reads iqoptionapi.global_value.balance_id, shared by all users.
+        with _IQ_API_LOCK:
+            self.api.change_balance("REAL" if mode=="real" else "PRACTICE")
+            if digital:
+                return self.api.buy_digital_spot(asset,amount,direction,expiration)
+            return self.api.buy(amount,asset,direction,expiration)
+
+    def _read_balance_sync(self, mode):
+        with _IQ_API_LOCK:
+            self.api.change_balance("REAL" if mode=="real" else "PRACTICE")
+            return self.api.get_balance()
+
+    async def get_balance(self, mode:Optional[str]=None):
+        desired=mode or self.mode
+        await self.ensure_connected(desired)
+        return await asyncio.to_thread(self._read_balance_sync,desired)
 
     async def _watchdog(self):
         backoff=2
         while self.email and self.password:
             try:
-                ok=bool(self.api and await asyncio.to_thread(self.api.check_connect))
+                ok=await asyncio.to_thread(self._check_connect_sync)
                 if not ok: self.connected=False; await asyncio.to_thread(self._connect_sync)
                 self.connected=True; self.last_ok=time.time(); backoff=2; await asyncio.sleep(5)
             except Exception as e:
@@ -50,12 +90,12 @@ class Adapter:
         if desired=="real" and os.getenv("NEXUS_ENABLE_REAL","false").lower()!="true": raise RuntimeError("Modo REAL bloqueado no servidor")
         async with self._lock:
             ok=False
-            try: ok=bool(self.api and await asyncio.to_thread(self.api.check_connect))
+            try: ok=await asyncio.to_thread(self._check_connect_sync)
             except Exception: ok=False
             if ok:
                 self.connected=True
                 if desired!=self.mode:
-                    await asyncio.to_thread(self.api.change_balance,"REAL" if desired=="real" else "PRACTICE")
+                    await asyncio.to_thread(self._change_balance_sync,desired)
                     self.mode=desired
                 self.last_ok=time.time(); self.last_error=None
                 return self.status()
@@ -178,10 +218,9 @@ class Adapter:
         api=self.api
         connection=getattr(api,"api",None)
         mode=self.mode
-        profits=await asyncio.to_thread(api.get_all_profit)
+        profits=await asyncio.to_thread(self._read_payout_sync,api)
         if api is not self.api or connection is not getattr(self.api,"api",None) or mode!=self.mode:
             raise RuntimeError("Sessão da corretora mudou durante a consulta do payout; aguarde o próximo sinal")
-        self._sync_binary_assets()
         return self._binary_payout(asset,profits)
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
@@ -192,7 +231,6 @@ class Adapter:
         try:
             await self.ensure_connected(mode)
             if mode!=self.mode:
-                await asyncio.to_thread(self.api.change_balance,"REAL" if mode=="real" else "PRACTICE")
                 self.mode=mode
             kind=str(operation_type).lower()
             if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
@@ -200,10 +238,7 @@ class Adapter:
             # From this point the broker request may reach IQ Option. If the
             # transport fails, keep the operation blocked until it is checked.
             self._trace("ENVIANDO_ORDEM",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=True)
-            if "digital" in kind:
-                result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
-            else:
-                result=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
+            result=await asyncio.to_thread(self._submit_order_sync,mode,asset,amount,direction,expiration,"digital" in kind)
             if not isinstance(result,(tuple,list)) or len(result)<2:
                 raise RuntimeError(f"Resposta inválida ao enviar ordem: {result!r}")
             ok,oid=result[0],result[1]
