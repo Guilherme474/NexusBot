@@ -376,7 +376,7 @@ async def _broker_balance():
         # IQ Option's SDK keeps balance_id globally; its adapter must select
         # the owning user's account and read the balance atomically.
         adapter_getter=getattr(state.executor,"get_balance",None)
-        if callable(adapter_getter):
+        if state.broker=="IQ Option" and callable(adapter_getter):
             raw=await adapter_getter(state.config.mode)
         else:
             ensure=getattr(state.executor,"ensure_connected",None)
