@@ -275,3 +275,61 @@
 /* Embedded in NEXUS Binary: the parent shell owns the single navigation bar. */
 html.nexus-embedded #nexusBotInternalNav{display:none!important}
 html.nexus-embedded body{padding-bottom:0!important}
+
+
+/* NEXUS BINARY VISUAL MATCH — identidade preto, verde neon e branco */
+:root{
+  --bg:#030605;--panel:#0b111b;--panel-2:#0d1522;
+  --line:rgba(125,155,190,.25);--text:#f5f8ff;--muted:#aab5c7;
+  --blue:#00dca0;--blue-2:#00b88a;--cyan:#00d9e8;
+  --violet:#00b88a;--green:#38f3a4;--green-bg:rgba(56,243,164,.12);
+  --float-bg:linear-gradient(145deg,rgba(14,23,39,.98),rgba(7,13,23,.99));
+  --float-border:rgba(153,183,255,.22);
+}
+html,body{background:#030605!important;color:#f5f8ff}
+body{background:radial-gradient(70% 35% at 50% 0%,rgba(0,220,145,.07),transparent 70%),linear-gradient(180deg,#030605,#05080b 65%,#020403)!important}
+.topbar{background:rgba(2,5,4,.97)!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.brand-mark{width:48px!important;height:48px!important;flex:0 0 48px!important;border-radius:50%!important;border:1px solid #00d987!important;background:radial-gradient(circle at 35% 25%,#15372b,#050a08 72%)!important;box-shadow:0 0 14px rgba(0,230,145,.24),inset 0 0 10px rgba(0,230,145,.12)!important}
+.brand-mark svg{filter:hue-rotate(92deg) saturate(1.12)}
+.nx-eye{color:#00e69a!important;letter-spacing:.19em!important}
+.nx-brand span{color:#00e69a!important}
+.connection{border:1px solid rgba(56,243,164,.16)!important;border-radius:28px!important;background:rgba(8,17,14,.72)!important;color:#00e69a!important;padding:10px 15px!important}
+.connection .dot{background:#38f3a4!important;box-shadow:0 0 14px rgba(56,243,164,.7)!important}
+.broker-head{border:1px solid rgba(125,155,190,.22)!important;border-radius:24px!important;background:linear-gradient(145deg,#101a29,#080e18)!important;min-height:58px!important;padding:9px 13px!important}
+.broker-logo{border-color:rgba(0,220,160,.35)!important;color:#00dca0!important}
+.nx-scanner{border:1px solid rgba(153,183,255,.27)!important;border-radius:28px!important;background:linear-gradient(145deg,#101a29,#080e18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 16px 34px rgba(0,0,0,.25)!important;padding:22px!important}
+.nx-led i,.source-led,.strip-bot i{background:#38f3a4!important;box-shadow:0 0 16px rgba(56,243,164,.65)!important}
+.nx-cloud{border-color:rgba(0,217,232,.5)!important;color:#00d9e8!important;background:rgba(11,25,35,.75)!important}
+.mode-switch{background:transparent!important;border:0!important;gap:8px!important;box-shadow:none!important}
+.mode-btn{border:1px solid rgba(153,183,255,.3)!important;border-radius:40px!important;background:#09111d!important;color:#b8c4d6!important;min-height:58px!important}
+.mode-btn.active.demo{background:linear-gradient(105deg,#087e91,#315d89)!important;border:2px solid #00c7b0!important;color:#fff!important;box-shadow:0 0 18px rgba(0,210,175,.12)!important}
+.mode-btn.active.real{background:linear-gradient(105deg,#087e91,#315d89)!important;border:2px solid #00c7b0!important;color:#fff!important}
+.signal-active-strip,.signal-box,.signal-source{border:1px solid rgba(153,183,255,.23)!important;border-radius:22px!important;background:linear-gradient(145deg,#0d1624,#080e18)!important}
+.signal-active-strip{padding:13px 18px!important}
+.signal-current-group,.signal-top-group{border-radius:22px!important}
+.signal-box{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)!important}
+.card-title,.label{color:#c7d1e1!important;letter-spacing:.12em!important}
+.pair,.direction,.time{color:#f5f8ff!important}
+.direction.call{color:#38f3a4!important}
+.direction.put{color:#ff6b83!important}
+.chip{background:#0b1421!important;border:1px solid rgba(153,183,255,.2)!important;border-radius:14px!important;color:#c5cfde!important}
+.verdict{border-radius:16px!important;border:1px solid rgba(0,210,190,.45)!important;background:rgba(0,180,165,.08)!important;color:#55e5e7!important}
+.verdict.ok{color:#38f3a4!important;border-color:rgba(56,243,164,.4)!important}
+.signal-source{padding:17px!important}
+.source-status{color:#38f3a4!important;border:1px solid rgba(56,243,164,.4)!important;border-radius:28px!important;background:rgba(56,243,164,.08)!important;padding:10px 15px!important}
+.btn-primary,.btn-success{background:linear-gradient(105deg,#087e91,#315d89)!important;border:1px solid #00c7b0!important;color:#fff!important;border-radius:24px!important}
+.btn-primary:active,.btn-success:active{transform:scale(.99)}
+.nx-bottom{background:rgba(5,8,7,.97)!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:36px!important;box-shadow:0 12px 35px rgba(0,0,0,.55)!important;backdrop-filter:blur(18px)!important}
+.nx-nav{color:#8997a9!important}
+.nx-nav.active,.nx-nav.active span,.nx-nav.active b{color:#00e69a!important}
+.nx-nav.active span{filter:drop-shadow(0 0 7px rgba(0,230,154,.5))}
+html.nexus-embedded .topbar{background:rgba(2,5,4,.97)!important}
+html.nexus-embedded .brand-mark{border-radius:50%!important}
+@media(max-width:480px){
+ .app{padding:10px 14px 104px!important}
+ .topbar{padding:14px 6px!important;margin-bottom:14px!important}
+ .brand-mark{width:46px!important;height:46px!important;flex-basis:46px!important}
+ .nx-scanner{padding:18px!important}
+ .mode-btn{min-height:56px!important}
+ .nx-bottom{bottom:10px!important;left:12px!important;right:12px!important;padding:12px 10px!important}
+}
