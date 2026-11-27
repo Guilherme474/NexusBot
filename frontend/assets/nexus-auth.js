@@ -5,7 +5,16 @@ globalThis.NEXUS_BOT_TOKEN=null;
 globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION=null;
 function nexusSetUser(uid){if(globalThis.NEXUS_BOT_UID!==uid){globalThis.NEXUS_BOT_UID=uid;globalThis.NEXUS_BOT_RESET_UI?.();}}
 (function(){
-  const PARENT_ORIGIN='https://nexusbinary.up.railway.app';
+  const PARENT_ORIGINS=new Set([
+    'https://nexusbinary.up.railway.app',
+    'https://nexusbinary-web-production.up.railway.app'
+  ]);
+  const PARENT_ORIGIN=(()=>{
+    try{
+      const origin=new URL(document.referrer).origin;
+      return PARENT_ORIGINS.has(origin)?origin:null;
+    }catch(_){return null;}
+  })();
   const LOGIN_REQUIRED='Abra o Bot pela sua conta NEXUS Binary conectada.';
   async function registerCloudSession(identity){
     if(!identity?.token||typeof identity.refreshToken!=='string'||identity.refreshToken.length<20)throw new Error('Sessão Cloud indisponível. Entre novamente na conta NEXUS.');
