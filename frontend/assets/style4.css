@@ -1,0 +1,60 @@
+/* Shared NEXUS Binary design tokens and component treatment */
+:root{--bg:#000;--panel:rgba(5,10,7,.88);--panel-2:rgba(8,14,10,.96);--line:rgba(0,230,118,.16);--text:#fff;--muted:#a7b3aa;--blue:#00e676;--blue-2:#00e676;--cyan:#00e676;--violet:#00e676;--green:#00e676;--green-bg:rgba(0,230,118,.12);--red:#ff4d7d;--amber:#ffce5c;--shadow:0 24px 70px rgba(0,0,0,.35);--radius:24px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:#000!important;color:#fff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{background:radial-gradient(70% 35% at 50% 0%,rgba(0,230,118,.07),transparent 70%),#000!important}
+.app{width:100%;max-width:760px;min-height:100dvh;margin:0 auto;padding:env(safe-area-inset-top) 16px 110px!important}
+.topbar{height:84px!important;position:sticky!important;top:0!important;z-index:20!important;margin:0 -16px 16px!important;padding:0 16px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;background:linear-gradient(180deg,#000 68%,rgba(0,0,0,0))!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important}
+.brand{display:flex!important;align-items:center!important;gap:10px!important;min-width:0}
+.brand-mark{width:44px!important;height:44px!important;flex:0 0 44px!important;overflow:hidden!important;border-radius:13px!important;display:grid!important;place-items:center!important;background:linear-gradient(145deg,rgba(0,230,118,.98),rgba(10,10,10,.98))!important;border:1px solid rgba(0,230,118,.24)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 26px rgba(0,0,0,.3),0 0 24px rgba(0,230,118,.035)!important}
+.brand-mark img{width:100%!important;height:100%!important;object-fit:cover!important;display:block!important;border-radius:inherit!important}
+.brand-mark svg{width:100%!important;height:100%!important;filter:none!important}
+.nx-eye{font-size:9px!important;font-weight:800!important;letter-spacing:1.9px!important;color:#a7b3aa!important}
+.nx-brand{font-size:21px!important;line-height:20px!important;font-weight:900!important;letter-spacing:2.5px!important;color:#fff!important}
+.nx-brand span{color:#00e676!important}
+.topbar-right{display:flex!important;align-items:center!important;gap:8px!important}
+.connection{height:31px!important;padding:0 10px!important;border-radius:999px!important;border:1px solid rgba(255,255,255,.08)!important;background:rgba(255,255,255,.035)!important;color:#00e676!important;font-size:9px!important;font-weight:850!important;letter-spacing:.8px!important;white-space:nowrap!important}
+.dot{background:#00e676!important;box-shadow:0 0 12px rgba(0,230,118,.65)!important}
+.broker-head{min-height:38px!important;padding:5px 9px!important;border:1px solid rgba(0,230,118,.16)!important;border-radius:999px!important;background:rgba(255,255,255,.025)!important;display:flex!important;align-items:center!important;gap:7px!important}
+.broker-logo{width:27px!important;height:27px!important;border-radius:50%!important;border:1px solid rgba(0,230,118,.25)!important;background:rgba(0,230,118,.06)!important;color:#00e676!important}
+.broker-copy small{color:#a7b3aa!important;font-size:7px!important;letter-spacing:1.2px!important}.broker-copy b{color:#fff!important;font-size:9px!important}
+.home{gap:12px!important}
+.nx-scanner,.signal-active-strip,.signal-box,.signal-source,.card,.session-card,.stat,.progress-wrap,.session-history,.recovery-level,.field,.switch-row,.settings-card{border:1px solid var(--line)!important;border-radius:24px!important;background:linear-gradient(145deg,rgba(5,10,7,.98),rgba(0,0,0,.98))!important;box-shadow:0 24px 70px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.035)!important}
+.nx-scanner{padding:18px!important}.nx-scanner-head{gap:12px!important}
+.nx-led{width:38px!important;height:38px!important;border:1px solid rgba(0,230,118,.22)!important;background:rgba(0,230,118,.06)!important;border-radius:50%!important}
+.nx-led i,.source-led,.strip-bot i{background:#00e676!important;box-shadow:0 0 14px rgba(0,230,118,.65)!important}
+.nx-scan-copy b{color:#fff!important;font-weight:900!important}.nx-scan-copy span{color:#a7b3aa!important}
+.nx-cloud{border:1px solid rgba(0,230,118,.22)!important;border-radius:999px!important;background:rgba(0,230,118,.06)!important;color:#00e676!important}
+.mode-switch{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin-top:14px!important}
+.mode-btn{min-height:52px!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:999px!important;background:rgba(255,255,255,.025)!important;color:#a7b3aa!important;font-weight:850!important}
+.mode-btn.active.demo,.mode-btn.active.real{background:linear-gradient(145deg,rgba(0,230,118,.2),rgba(0,230,118,.08))!important;border:1px solid rgba(0,230,118,.55)!important;color:#00e676!important;box-shadow:0 0 22px rgba(0,230,118,.08)!important}
+.signal-active-strip{padding:12px 16px!important;border-radius:18px!important;color:#fff!important}.signal-active-strip strong{color:#fff!important;letter-spacing:1.5px!important}.strip-bot{color:#00e676!important}
+.card{overflow:hidden!important}.card-head{border-bottom:1px solid rgba(0,230,118,.12)!important}
+.card-title,.label,.k{color:#a7b3aa!important;font-weight:800!important;letter-spacing:1.5px!important}
+.signal-box{background:linear-gradient(145deg,rgba(5,10,7,.98),rgba(0,0,0,.98))!important;border-radius:20px!important}
+.pair,.direction,.time,.v{color:#fff!important}.direction.call,.positive{color:#00e676!important}.direction.put{color:#ff4d7d!important}
+.chip{border:1px solid rgba(0,230,118,.16)!important;border-radius:999px!important;background:rgba(0,230,118,.045)!important;color:#d9e5dc!important}
+.verdict{border-radius:14px!important;border:1px solid rgba(0,230,118,.24)!important;background:rgba(0,230,118,.055)!important;color:#00e676!important}
+.signal-source{border-radius:18px!important;padding:15px!important}.source-copy small{color:#a7b3aa!important;letter-spacing:1.5px!important}.source-copy strong{color:#fff!important}
+.source-status{border:1px solid rgba(0,230,118,.25)!important;border-radius:999px!important;background:rgba(0,230,118,.07)!important;color:#00e676!important}
+.source-flow{border-top:1px solid rgba(0,230,118,.12)!important;color:#a7b3aa!important}.source-flow i{color:#00e676!important}
+.btn{border-radius:999px!important;font-weight:850!important}.btn-primary,.btn-success{background:linear-gradient(145deg,#00e676,#00b85e)!important;border:1px solid #00e676!important;color:#001b0d!important;box-shadow:0 10px 26px rgba(0,230,118,.12)!important}
+.btn-ghost{border:1px solid rgba(0,230,118,.2)!important;background:rgba(0,230,118,.04)!important;color:#00e676!important}
+.nx-bottom{background:rgba(5,10,7,.96)!important;border:1px solid rgba(0,230,118,.16)!important;border-radius:28px!important;box-shadow:0 12px 35px rgba(0,0,0,.55)!important;backdrop-filter:blur(18px)!important}
+.nx-nav{color:#a7b3aa!important}.nx-nav.active{color:#00e676!important;text-shadow:0 0 14px rgba(0,230,118,.35)!important}.nx-nav span{font-size:21px!important}
+.nexus-modal-card,.drawer{background:#050a07!important;border:1px solid rgba(0,230,118,.18)!important;color:#fff!important}
+@media(max-width:480px){.app{padding:env(safe-area-inset-top) 16px 105px!important}.topbar{margin:0 -16px 16px!important;padding:0 16px!important}.brand-mark{width:44px!important;height:44px!important;flex-basis:44px!important}.nx-bottom{left:12px!important;right:12px!important;bottom:10px!important}}
+html[data-theme="light"]{--bg:#f0f2f5;--panel:#fff;--panel-2:#fff;--line:rgba(34,50,70,.13);--text:#253044;--muted:#65748b}
+html[data-theme="light"] body{background:#f0f2f5!important;color:#253044!important}
+html[data-theme="light"] .topbar{background:linear-gradient(180deg,#f0f2f5 68%,rgba(240,242,245,0))!important}
+html[data-theme="light"] .nx-brand,html[data-theme="light"] .nx-scan-copy b,html[data-theme="light"] .signal-active-strip strong,html[data-theme="light"] .source-copy strong,html[data-theme="light"] .pair,html[data-theme="light"] .direction,html[data-theme="light"] .time,html[data-theme="light"] .v{color:#253044!important}
+html[data-theme="light"] .nx-eye,html[data-theme="light"] .broker-copy small,html[data-theme="light"] .card-title,html[data-theme="light"] .label,html[data-theme="light"] .k,html[data-theme="light"] .nx-scan-copy span{color:#65748b!important}
+html[data-theme="light"] .nx-scanner,html[data-theme="light"] .signal-active-strip,html[data-theme="light"] .signal-box,html[data-theme="light"] .signal-source,html[data-theme="light"] .card,html[data-theme="light"] .session-card,html[data-theme="light"] .stat,html[data-theme="light"] .progress-wrap,html[data-theme="light"] .session-history,html[data-theme="light"] .recovery-level,html[data-theme="light"] .field,html[data-theme="light"] .switch-row,html[data-theme="light"] .settings-card{background:linear-gradient(145deg,#fff,#f7f9fb)!important;border-color:rgba(34,50,70,.13)!important;box-shadow:0 12px 30px rgba(30,45,65,.06)!important}
+html[data-theme="light"] .mode-btn{background:#fff!important;color:#65748b!important;border-color:rgba(34,50,70,.18)!important}
+html[data-theme="light"] .mode-btn.active.demo,html[data-theme="light"] .mode-btn.active.real{background:rgba(0,180,92,.1)!important;color:#087a43!important;border-color:rgba(0,160,80,.35)!important}
+html[data-theme="light"] .connection,html[data-theme="light"] .broker-copy b{color:#087a43!important}
+html[data-theme="light"] .nx-bottom{background:rgba(255,255,255,.96)!important;border-color:rgba(34,50,70,.14)!important}
+html[data-theme="light"] .nx-nav{color:#65748b!important}html[data-theme="light"] .nx-nav.active{color:#087a43!important}
+html[data-theme="light"] .chip{background:#f5f8fa!important;color:#3d4b60!important;border-color:rgba(34,50,70,.12)!important}
+html[data-theme="light"] .source-status{color:#087a43!important}
+html[data-theme="light"] .nexus-modal-card,html[data-theme="light"] .drawer{background:#fff!important;color:#253044!important;border-color:rgba(34,50,70,.14)!important}
