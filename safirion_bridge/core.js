@@ -65,8 +65,12 @@ export class Bridge {
       stage='balances';
       const balances=await bounded(sdk.balances(),8000);
       stage='balance_selection';
-      const matching=balances.getBalances().filter(x=>x.type===b.mode&&!x.isMargin);
-      if(matching.length!==1)throw new BridgeError('A Safirion não informou uma conta única no modo solicitado');
+      const availableBalances=balances.getBalances();
+      const matching=availableBalances.filter(x=>String(x.type).toLowerCase()===b.mode&&!x.isMargin);
+      if(matching.length!==1) {
+        console.error('[SAFIRION_BALANCE_TYPES]',JSON.stringify({requested:b.mode,balances:availableBalances.map(x=>({type:String(x.type),isMargin:!!x.isMargin}))}));
+        throw new BridgeError('A Safirion não informou uma conta única no modo solicitado');
+      }
       const balance=matching[0];
       if(!Number.isFinite(balance.amount))throw new BridgeError('Saldo Safirion inválido');
       stage='turbo_options';
@@ -83,7 +87,7 @@ export class Bridge {
       return this.status(id);
     } catch(e) {
       expired=true;if(candidate)void candidate.shutdown().catch(()=>{});
-      const detail=String(e?.message||e?.name||'unknown').replace(/[\\r\\n\\t]/g,' ').slice(0,180);
+      const detail=String(e?.message||e?.name||'unknown').replace(/[\r\n\t]/g,' ').slice(0,180);
       console.error('[SAFIRION_CONNECT_FAIL]',JSON.stringify({stage,name:String(e?.name||'Error').slice(0,60),detail}));
       a.last_error='Não foi possível conectar a Safirion; confira os dados e eventual verificação da conta';
       throw new BridgeError(a.last_error);
