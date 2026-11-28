@@ -58,3 +58,25 @@ html[data-theme="light"] .nx-nav{color:#65748b!important}html[data-theme="light"
 html[data-theme="light"] .chip{background:#f5f8fa!important;color:#3d4b60!important;border-color:rgba(34,50,70,.12)!important}
 html[data-theme="light"] .source-status{color:#087a43!important}
 html[data-theme="light"] .nexus-modal-card,html[data-theme="light"] .drawer{background:#fff!important;color:#253044!important;border-color:rgba(34,50,70,.14)!important}
+
+/* NEXUS BINARY — final shared shell parity */
+:root{--muted:#00e676}
+html,body{background:#000!important;color:#fff!important}
+body{background:radial-gradient(70% 35% at 50% 0%,rgba(0,230,118,.07),transparent 70%),radial-gradient(circle at 100% 18%,rgba(0,230,118,.055),transparent 34%),radial-gradient(circle at 0% 82%,rgba(0,230,118,.045),transparent 36%),#000!important}
+.app{width:100%;max-width:760px;min-height:100dvh;margin:0 auto;padding:env(safe-area-inset-top) 16px 102px!important}
+.topbar{height:84px!important;position:sticky!important;top:0!important;z-index:20!important;margin:0 -16px 16px!important;padding:0 16px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;background:linear-gradient(180deg,#000 68%,rgba(0,0,0,0))!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important}
+.brand-mark{width:44px!important;height:44px!important;flex:0 0 44px!important;border-radius:13px!important}
+.nx-eye,.nx-scan-copy span,.card-title,.label,.k{color:var(--muted)!important}
+.nx-bottom{position:fixed!important;z-index:30!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:min(calc(100% - 24px),720px)!important;max-width:720px!important;height:68px!important;padding:0!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;justify-items:stretch!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:22px!important;background:rgba(13,13,13,.96)!important;box-shadow:0 24px 60px #000!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
+.nx-nav{min-width:0!important;width:100%!important;height:100%!important;padding:0!important;border:0!important;border-radius:18px!important;background:transparent!important;color:#00e676!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px!important;font-size:7px!important;font-weight:800!important}
+.nx-nav span{font-size:19px!important;line-height:19px!important}
+.nx-nav b{font-size:7px!important;line-height:1!important;font-weight:800!important;letter-spacing:.2px!important}
+.nx-nav.active{color:#00e676!important;text-shadow:0 0 14px rgba(0,230,118,.5)!important}
+.nx-scanner,.signal-active-strip,.signal-box,.signal-source,.card,.session-card,.stat,.progress-wrap,.session-history,.recovery-level,.field,.switch-row,.settings-card{border-radius:22px!important}
+html[data-theme="light"]{--bg:#f0f2f5;--panel:#fff;--panel-2:#f8fafc;--line:rgba(34,50,70,.13);--text:#253044;--muted:#65748b}
+html[data-theme="light"],html[data-theme="light"] body{background:#f0f2f5!important;color:#253044!important}
+html[data-theme="light"] body{background:radial-gradient(70% 35% at 50% 0%,rgba(0,180,92,.035),transparent 70%),#f0f2f5!important}
+html[data-theme="light"] .nx-bottom{background:rgba(255,255,255,.97)!important;border:1px solid rgba(34,50,70,.13)!important;box-shadow:0 16px 42px rgba(30,45,65,.12)!important}
+html[data-theme="light"] .nx-nav{color:#65748b!important}
+html[data-theme="light"] .nx-nav.active{color:#087a43!important;text-shadow:none!important}
+@media(max-width:480px){.app{padding:env(safe-area-inset-top) 16px 102px!important}.topbar{margin:0 -16px 16px!important;padding:0 16px!important}.nx-bottom{left:12px!important;right:12px!important;transform:none!important;width:auto!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}}
