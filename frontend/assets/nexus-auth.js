@@ -7,7 +7,8 @@ function nexusSetUser(uid){if(globalThis.NEXUS_BOT_UID!==uid){globalThis.NEXUS_B
 (function(){
   const PARENT_ORIGINS=new Set([
     'https://nexusbinary.up.railway.app',
-    'https://nexusbinary-web-production.up.railway.app'
+    'https://nexusbinary-web-production.up.railway.app',
+    'https://nexusbinary-web-production-750bbaa3.up.railway.app'
   ]);
   const PARENT_ORIGIN=(()=>{
     try{
