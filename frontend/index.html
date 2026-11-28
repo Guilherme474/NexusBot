@@ -298,6 +298,66 @@ html:not([data-theme="light"]) #paneConfig .field>label,html:not([data-theme="li
 html:not([data-theme="light"]) #paneConfig .field-ico,html:not([data-theme="light"]) #paneConfig .settings-label-icon>span,html:not([data-theme="light"]) #paneConfig .settings-title-icon,html:not([data-theme="light"]) #paneConfig .ico-balance,html:not([data-theme="light"]) #paneConfig .ico-win,html:not([data-theme="light"]) #paneConfig .ico-gale,html:not([data-theme="light"]) #paneConfig .ico-recovery,html:not([data-theme="light"]) #paneConfig .ico-payout{color:#00e676!important;background:rgba(0,230,118,.10)!important}
 html:not([data-theme="light"]) #paneConfig :is(input,select,textarea):focus,html:not([data-theme="light"]) #paneConfig .money-wrap:focus-within,html:not([data-theme="light"]) #paneConfig .percent-wrap:focus-within{border-color:#00e676!important;box-shadow:0 0 0 1px rgba(0,230,118,.18)!important}
 </style>
+
+<style id="nexus-zero-blue-final">
+/* Final global color pass: no navy, blue or cyan surfaces anywhere in the Bot. */
+html:not([data-theme="light"]){
+  --blue:#00e676;--blue-2:#00b85e;--cyan:#00e676;--violet:#00e676;
+  --green:#00e676;--green-bg:rgba(0,230,118,.12);
+}
+html:not([data-theme="light"]) :is(.signal-current-group,.signal-top-group,.signal-box,.signal-active-strip,.signal-source,.nx-scanner,.home>article.card,.card,.session-card,.stat,.progress-wrap,.session-history,.trade,.field,.settings-card,.recovery-level,.switch-row,.broker-credentials-card,.entry-sizing-card,.stop-dual-card,.verdict,.notice,.chip,.signal-meta){
+  background-color:#020503!important;
+  background-image:none!important;
+  border-color:rgba(0,230,118,.20)!important;
+  box-shadow:none!important;
+}
+html:not([data-theme="light"]) :is(.signal-current-group,.signal-top-group,.signal-box){
+  color:#fff!important;
+}
+html:not([data-theme="light"]) #paneConfig :is(.entry-mode-line,.stop-mode-row,.recovery-segment,.broker-choice,#marketSegment,#timeframeSegment,#recoverySegment,#maxRecoveryCyclesSegment,#postLossModeSegment,.money-wrap,.percent-wrap,.stop-value-center,.entry-mode-value){
+  background:#020503!important;background-color:#020503!important;background-image:none!important;
+  border-color:rgba(0,230,118,.22)!important;color:#fff!important;box-shadow:none!important;
+}
+html:not([data-theme="light"]) #paneConfig :is(input,select,textarea,.field input,.field select,.entry-mode-value input,.stop-value-center input){
+  background:#020503!important;background-color:#020503!important;background-image:none!important;
+  border-color:rgba(0,230,118,.24)!important;color:#fff!important;color-scheme:dark;box-shadow:none!important;
+}
+html:not([data-theme="light"]) #paneConfig :is(button:not(.active):not(.is-active):not(.selected):not([aria-pressed="true"])){
+  background-color:#020503!important;background-image:none!important;color:#a7b3aa!important;
+  border-color:rgba(0,230,118,.18)!important;
+}
+html:not([data-theme="light"]) #paneConfig :is(button.active,button.is-active,button.selected,button[aria-pressed="true"]){
+  background:linear-gradient(145deg,rgba(0,230,118,.22),rgba(0,110,55,.12))!important;
+  background-color:#032012!important;color:#00e676!important;
+  border-color:rgba(0,230,118,.52)!important;box-shadow:inset 0 0 0 1px rgba(0,230,118,.16)!important;
+}
+html:not([data-theme="light"]) :is(.verdict.wait,.notice,.notice.demo-note,.status-pill,.source-status,.strip-bot,.nx-cloud){
+  color:#00e676!important;border-color:rgba(0,230,118,.24)!important;
+}
+html:not([data-theme="light"]) :is(.signal-box .label,.signal-current-group .card-title,.signal-current-group .label){color:#a7b3aa!important}
+html:not([data-theme="light"]) :is(.signal-box .pair,.signal-box .direction,.signal-box .time){color:#fff!important}
+html[data-theme="light"]{
+  --blue:#087a43;--blue-2:#00a85a;--cyan:#087a43;--violet:#087a43;
+}
+html[data-theme="light"] :is(.signal-current-group,.signal-top-group,.signal-box,.signal-active-strip,.signal-source,.nx-scanner,.home>article.card,.card,.session-card,.stat,.progress-wrap,.session-history,.trade,.field,.settings-card,.recovery-level,.switch-row,.broker-credentials-card,.entry-sizing-card,.stop-dual-card,.verdict,.notice,.chip,.signal-meta){
+  background:#fff!important;background-image:none!important;background-color:#fff!important;
+  border-color:rgba(0,150,75,.18)!important;box-shadow:0 8px 24px rgba(30,45,65,.06)!important;
+}
+html[data-theme="light"] #paneConfig :is(.entry-mode-line,.stop-mode-row,.recovery-segment,.broker-choice,#marketSegment,#timeframeSegment,#recoverySegment,#maxRecoveryCyclesSegment,#postLossModeSegment,.money-wrap,.percent-wrap,.stop-value-center,.entry-mode-value){
+  background:#f5f8f6!important;background-image:none!important;color:#253044!important;border-color:rgba(0,150,75,.18)!important;
+}
+html[data-theme="light"] #paneConfig :is(input,select,textarea,.field input,.field select,.entry-mode-value input,.stop-value-center input){
+  background:#fff!important;background-image:none!important;color:#253044!important;border-color:rgba(0,150,75,.20)!important;
+}
+html[data-theme="light"] #paneConfig :is(button:not(.active):not(.is-active):not(.selected):not([aria-pressed="true"])){
+  background:#f5f8f6!important;background-image:none!important;color:#53645a!important;border-color:rgba(0,150,75,.14)!important;
+}
+html[data-theme="light"] #paneConfig :is(button.active,button.is-active,button.selected,button[aria-pressed="true"]){
+  background:rgba(0,180,92,.12)!important;background-image:none!important;color:#087a43!important;border-color:rgba(0,160,80,.35)!important;
+}
+html[data-theme="light"] :is(.verdict.wait,.notice,.notice.demo-note,.status-pill,.source-status,.strip-bot,.nx-cloud){color:#087a43!important}
+</style>
+
 </head>
 <body>
 <script>try{if(window.self!==window.top)document.documentElement.classList.add("nexus-embedded")}catch(e){document.documentElement.classList.add("nexus-embedded")}</script>
