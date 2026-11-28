@@ -58,18 +58,24 @@ export class Bridge {
     if(!['demo','real'].includes(b.mode)||typeof b.email!=='string'||!b.email||b.email.length>320||
        typeof b.password!=='string'||!b.password||b.password.length>1024)throw new BridgeError('Dados de conexão inválidos',422);
     if(a.busy)throw new BridgeError('Aguarde a operação Safirion atual',409);
-    a.busy=true;let candidate=null,expired=false;
+    a.busy=true;let candidate=null,expired=false,stage='sdk_create';
     try {
       const creation=this.factory(b.email,b.password).then(sdk=>{candidate=sdk;if(expired){void sdk.shutdown().catch(()=>{});throw new BridgeError('Conexão expirada');}return sdk;});
       const sdk=await bounded(creation,35000,'Conexão Safirion não confirmada; confira login e verificações da conta');
+      stage='balances';
       const balances=await bounded(sdk.balances(),8000);
+      stage='balance_selection';
       const matching=balances.getBalances().filter(x=>x.type===b.mode&&!x.isMargin);
       if(matching.length!==1)throw new BridgeError('A Safirion não informou uma conta única no modo solicitado');
       const balance=matching[0];
       if(!Number.isFinite(balance.amount))throw new BridgeError('Saldo Safirion inválido');
+      stage='turbo_options';
       const turbo=await bounded(sdk.turboOptions(),8000);
+      stage='positions';
       const positions=await bounded(sdk.positions(),8000);
-      const connection=await sdk.wsConnectionState();
+      stage='websocket_state';
+      const connection=await bounded(sdk.wsConnectionState(),5000,'Estado WebSocket Safirion não respondeu');
+      if(!connection || typeof connection.subscribeOnStateChanged!=='function')throw new BridgeError('Estado WebSocket Safirion inválido');
       // Bind state changes to this exact instance, so an old account cannot update a new login.
       connection.subscribeOnStateChanged(state=>{if(a.sdk===sdk)a.connected=state==='connected';});
       if(a.sdk)void a.sdk.shutdown().catch(()=>{});
@@ -77,6 +83,8 @@ export class Bridge {
       return this.status(id);
     } catch(e) {
       expired=true;if(candidate)void candidate.shutdown().catch(()=>{});
+      const detail=String(e?.message||e?.name||'unknown').replace(/[\\r\\n\\t]/g,' ').slice(0,180);
+      console.error('[SAFIRION_CONNECT_FAIL]',JSON.stringify({stage,name:String(e?.name||'Error').slice(0,60),detail}));
       a.last_error='Não foi possível conectar a Safirion; confira os dados e eventual verificação da conta';
       throw new BridgeError(a.last_error);
     } finally {a.busy=false;}
