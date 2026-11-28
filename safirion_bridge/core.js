@@ -66,7 +66,7 @@ export class Bridge {
       const balances=await bounded(sdk.balances(),8000);
       stage='balance_selection';
       const availableBalances=balances.getBalances();
-      const matching=availableBalances.filter(x=>String(x.type).toLowerCase()===b.mode&&!x.isMargin);
+      const matching=availableBalances.filter(x=>String(x.type).toLowerCase()===b.mode);
       if(matching.length!==1) {
         console.error('[SAFIRION_BALANCE_TYPES]',JSON.stringify({requested:b.mode,balances:availableBalances.map(x=>({type:String(x.type),isMargin:!!x.isMargin}))}));
         throw new BridgeError('A Safirion não informou uma conta única no modo solicitado');
