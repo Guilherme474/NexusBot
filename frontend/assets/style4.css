@@ -106,3 +106,32 @@ html[data-theme="light"] #paneSessao .stat .v,html[data-theme="light"] #paneSess
 html[data-theme="light"] #paneConfig .entry-mode-line,html[data-theme="light"] #paneConfig .stop-dual-card .stop-mode-row,html[data-theme="light"] #paneConfig .recovery-segment,html[data-theme="light"] #paneConfig .broker-choice,html[data-theme="light"] #marketSegment{background:#f5f8fa!important;border-color:rgba(34,50,70,.14)!important}
 html[data-theme="light"] #paneConfig .entry-mode-line>button.active,html[data-theme="light"] #paneConfig .stop-dual-card .stop-mode-row>button.active,html[data-theme="light"] #paneConfig .recovery-segment button.active,html[data-theme="light"] #paneConfig .broker-choice.active,html[data-theme="light"] #marketSegment button.active{background:rgba(0,180,92,.12)!important;color:#087a43!important;border-color:rgba(0,160,80,.35)!important}
 html[data-theme="light"] #paneConfig .field input,html[data-theme="light"] #paneConfig .field select,html[data-theme="light"] #paneConfig input{background:#fff!important;color:#253044!important;border-color:rgba(34,50,70,.16)!important}
+
+/* NEXUS BINARY — final green accent normalization */
+:root{--blue:#00e676;--blue-2:#00b85e;--cyan:#00e676;--violet:#00e676}
+#paneConfig .settings-title-head .card-title span,
+#paneConfig .settings-title-head .card-title strong,
+#paneConfig .settings-title-head .card-title em{color:#00e676!important}
+#paneConfig .settings-title-icon{color:#00e676!important;border-color:rgba(0,230,118,.30)!important;background:linear-gradient(145deg,rgba(0,230,118,.14),rgba(0,30,15,.92))!important;box-shadow:inset 0 0 18px rgba(0,230,118,.08)!important}
+#paneConfig .settings-title-head .card-title,
+#paneConfig .settings-title-head p,
+#paneConfig .settings-title-head small{color:#a7b3aa!important}
+#paneSessao .stat-icon-balance,#paneSessao .stat-icon-direct,#paneSessao .stat-icon-g1,#paneSessao .stat-icon-g2{color:#00e676!important;background:rgba(0,230,118,.10)!important}
+#paneConfig .field-ico,#paneConfig .settings-label-icon>span,#paneConfig .ico-balance,#paneConfig .ico-win,#paneConfig .ico-gale,#paneConfig .ico-recovery,#paneConfig .ico-payout{color:#00e676!important;background:rgba(0,230,118,.10)!important}
+#paneConfig .field,#paneConfig .settings-card,#paneConfig .recovery-level,#paneConfig .switch-row,#paneConfig .broker-credentials-card,#paneConfig details.cfg{border-color:rgba(0,230,118,.18)!important}
+html[data-theme="light"] #paneConfig .settings-title-head .card-title span,
+html[data-theme="light"] #paneConfig .settings-title-head .card-title strong,
+html[data-theme="light"] #paneConfig .settings-title-icon,
+html[data-theme="light"] #paneSessao .stat-icon-balance,
+html[data-theme="light"] #paneSessao .stat-icon-direct,
+html[data-theme="light"] #paneSessao .stat-icon-g1,
+html[data-theme="light"] #paneSessao .stat-icon-g2,
+html[data-theme="light"] #paneConfig .field-ico,
+html[data-theme="light"] #paneConfig .settings-label-icon>span,
+html[data-theme="light"] #paneConfig .ico-balance,
+html[data-theme="light"] #paneConfig .ico-win,
+html[data-theme="light"] #paneConfig .ico-gale,
+html[data-theme="light"] #paneConfig .ico-recovery,
+html[data-theme="light"] #paneConfig .ico-payout{color:#087a43!important;background:rgba(0,180,92,.10)!important}
+html[data-theme="light"] #paneConfig .settings-title-icon{border-color:rgba(0,160,80,.28)!important;box-shadow:none!important}
+html[data-theme="light"] #paneConfig .field,html[data-theme="light"] #paneConfig .settings-card,html[data-theme="light"] #paneConfig .recovery-level,html[data-theme="light"] #paneConfig .switch-row,html[data-theme="light"] #paneConfig .broker-credentials-card,html[data-theme="light"] #paneConfig details.cfg{border-color:rgba(0,160,80,.18)!important}
