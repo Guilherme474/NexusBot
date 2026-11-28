@@ -135,3 +135,107 @@ html[data-theme="light"] #paneConfig .ico-recovery,
 html[data-theme="light"] #paneConfig .ico-payout{color:#087a43!important;background:rgba(0,180,92,.10)!important}
 html[data-theme="light"] #paneConfig .settings-title-icon{border-color:rgba(0,160,80,.28)!important;box-shadow:none!important}
 html[data-theme="light"] #paneConfig .field,html[data-theme="light"] #paneConfig .settings-card,html[data-theme="light"] #paneConfig .recovery-level,html[data-theme="light"] #paneConfig .switch-row,html[data-theme="light"] #paneConfig .broker-credentials-card,html[data-theme="light"] #paneConfig details.cfg{border-color:rgba(0,160,80,.18)!important}
+
+/* NEXUS BINARY — remove every remaining navy/blue surface in Bot panels */
+#paneSessao .session-card,#paneSessao .stat,#paneSessao .progress-wrap,
+#paneSessao .session-history,#paneSessao .trade,
+#paneSessao .gale-stats .stat,
+#paneConfig .settings-grid>.field,#paneConfig .field,
+#paneConfig .recovery-level,#paneConfig .switch-row,
+#paneConfig .broker-credentials-card,#paneConfig details.cfg,
+#paneConfig .field.stop-dual-card,#paneConfig .entry-sizing-card{
+  background:#020503!important;
+  background-image:none!important;
+  background-color:#020503!important;
+  border-color:rgba(0,230,118,.20)!important;
+  box-shadow:none!important;
+}
+#paneConfig input,#paneConfig select,
+#paneConfig .money-wrap,#paneConfig .percent-wrap,
+#paneConfig .stop-value-center,#paneConfig .stop-value-center .money-wrap,
+#paneConfig .stop-value-center .percent-wrap,
+#paneConfig .entry-mode-value,#paneConfig .entry-mode-value .money-wrap,
+#paneConfig .entry-mode-value .percent-wrap,
+#paneConfig #stopWinValueWrap,#paneConfig #stopLossValueWrap,
+#paneConfig #fixedEntryField .money-wrap,
+#paneConfig #stopWinValueWrap input,#paneConfig #stopLossValueWrap input,
+#paneConfig #fixedEntryField .money-wrap input{
+  background:#030805!important;
+  background-image:none!important;
+  background-color:#030805!important;
+  border-color:rgba(0,230,118,.22)!important;
+  color:#f4fff8!important;
+  box-shadow:none!important;
+}
+#paneConfig .recovery-segment,#paneConfig .entry-mode-line,
+#paneConfig .stop-dual-card .stop-mode-row,
+#paneConfig .broker-choice,#marketSegment{
+  background:#030805!important;
+  background-image:none!important;
+  background-color:#030805!important;
+  border-color:rgba(0,230,118,.22)!important;
+  box-shadow:none!important;
+}
+#paneConfig .recovery-segment button.active,
+#paneConfig .recovery-segment button.is-active,
+#paneConfig .recovery-segment button[aria-pressed="true"],
+#paneConfig .entry-mode-line>button.active,
+#paneConfig .entry-mode-line>button.is-active,
+#paneConfig .entry-mode-line>button[aria-pressed="true"],
+#paneConfig .stop-dual-card .stop-mode-row>button.active,
+#paneConfig .stop-dual-card .stop-mode-row>button.is-active,
+#paneConfig .stop-dual-card .stop-mode-row>button[aria-pressed="true"],
+#paneConfig .broker-choice.active,#marketSegment button.active{
+  background:linear-gradient(135deg,rgba(0,230,118,.22),rgba(0,110,55,.12))!important;
+  background-color:#032012!important;
+  color:#00e676!important;
+  border:1px solid rgba(0,230,118,.48)!important;
+  box-shadow:none!important;
+}
+#paneConfig .entry-mode-line>button:not(.active),
+#paneConfig .stop-dual-card .stop-mode-row>button:not(.active),
+#paneConfig .recovery-segment button:not(.active),
+#paneConfig .broker-choice:not(.active){
+  background:#030805!important;
+  background-image:none!important;
+  color:#a7b3aa!important;
+}
+#paneConfig .settings-title-icon{
+  background:rgba(0,230,118,.10)!important;
+  background-image:none!important;
+  color:#00e676!important;
+  border-color:rgba(0,230,118,.30)!important;
+  box-shadow:none!important;
+}
+#paneConfig .settings-title-head .card-title span,
+#paneConfig .settings-title-head .card-title strong,
+#paneConfig .settings-title-head .card-title em{color:#00e676!important}
+#paneSessao .stat-icon-balance,#paneSessao .stat-icon-profit,
+#paneSessao .stat-icon-win,#paneSessao .stat-icon-direct,
+#paneSessao .stat-icon-g1,#paneSessao .stat-icon-g2{
+  background:rgba(0,230,118,.10)!important;
+  color:#00e676!important;
+}
+html[data-theme="light"] #paneSessao .session-card,
+html[data-theme="light"] #paneSessao .stat,
+html[data-theme="light"] #paneSessao .progress-wrap,
+html[data-theme="light"] #paneSessao .session-history,
+html[data-theme="light"] #paneSessao .trade,
+html[data-theme="light"] #paneConfig .settings-grid>.field,
+html[data-theme="light"] #paneConfig .field,
+html[data-theme="light"] #paneConfig .recovery-level,
+html[data-theme="light"] #paneConfig .switch-row,
+html[data-theme="light"] #paneConfig .broker-credentials-card,
+html[data-theme="light"] #paneConfig details.cfg{
+  background:linear-gradient(145deg,#fff,#f7faf8)!important;
+  background-color:#fff!important;
+  background-image:linear-gradient(145deg,#fff,#f7faf8)!important;
+  border-color:rgba(0,160,80,.18)!important;
+  color:#253044!important;
+}
+html[data-theme="light"] #paneConfig input,
+html[data-theme="light"] #paneConfig select,
+html[data-theme="light"] #paneConfig .money-wrap,
+html[data-theme="light"] #paneConfig .percent-wrap{
+  background:#fff!important;background-color:#fff!important;color:#253044!important;border-color:rgba(0,160,80,.20)!important
+}
