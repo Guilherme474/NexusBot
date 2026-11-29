@@ -146,7 +146,21 @@ async function toggleBotExecutor(){
     alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();
   }
 }
-async function setMode(m){if(m===modo)return;const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;ordem_real_preparada=null;fila=[];avisoBot='';if(m==='real')atualizarConexao();salvar();renderTudo();}
+async function setMode(m){
+  if(m===modo)return;
+  const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);
+  if(cloud?.enabled){alert('Desative o BOT antes de trocar entre DEMO e REAL.');return;}
+  try{
+    // Switch the broker connection and server-side session profile immediately,
+    // so the panel shows the selected mode's own history before Bot activation.
+    await garantirSessaoCorretora(m);
+    modo=m;autoRealArmado=false;autoDemoAtivo=false;usuario_confirmou=false;
+    ordem_real_preparada=null;fila=[];avisoBot='';
+    salvar();await syncCloudBotState();renderTudo();
+  }catch(e){
+    alert('Não foi possível trocar para '+m.toUpperCase()+': '+(e?.message||e));
+  }
+}
 function closeResetSessionModal(){const m=$('resetSessionModal');if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true');}}
 function resetSession(){const m=$('resetSessionModal');if(m){m.classList.add('open');m.setAttribute('aria-hidden','false');}}
 async function confirmResetSession(){
