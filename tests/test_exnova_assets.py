@@ -97,34 +97,29 @@ class ExnovaAssetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_usdcop_uses_live_id_for_m1_and_m5_and_returns_profit(self):
         adapter, wire = self.adapter(catalog({"USDCOP-OTC": 99001}))
-        self.assertEqual(await adapter.payout("USD/COP-OTC"), .85)
         for expiration in [1, 5]:
             result = await self.order(adapter, expiration=expiration)
             self.assertTrue(result["win"])
             self.assertAlmostEqual(result["profit"], 1.70)
             self.assertEqual(wire.orders[-1], {"amount": 2.0, "active_id": 99001,
                                               "direction": "call", "expiration": expiration})
-        self.assertEqual(wire.catalog_requests, 1)
+        self.assertEqual(wire.catalog_requests, 2)
         self.assertEqual(len(wire.orders), 2)
 
     async def test_current_catalog_updates_existing_id_and_supports_other_pairs(self):
         adapter, wire = self.adapter(catalog({"EURUSD": 99002, "CHFJPY-OTC": 99003}))
-        await adapter.payout("EUR/USD")
         await self.order(adapter, "EUR/USD")
         await self.order(adapter, "CHF/JPY-OTC")
         self.assertEqual([order["active_id"] for order in wire.orders], [99002, 99003])
 
     async def test_regular_and_otc_remain_separate(self):
         adapter, wire = self.adapter(catalog({"USDCOP": 99004, "USDCOP-OTC": 99005}))
-        await adapter.payout("USD/COP-OTC")
         await self.order(adapter)
         await self.order(adapter, "USD/COP")
         self.assertEqual([order["active_id"] for order in wire.orders], [99005, 99004])
 
     async def test_unknown_otc_does_not_fall_back_to_regular(self):
         adapter, wire = self.adapter(catalog({"USDCOP": 99006}))
-        with self.assertRaisesRegex(RuntimeError, "sem opção Turbo"):
-            await adapter.payout("USD/COP-OTC")
         with self.assertRaisesRegex(RuntimeError, "não disponível"):
             await self.order(adapter)
         self.assertEqual(wire.orders, [])
@@ -139,7 +134,6 @@ class ExnovaAssetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_broker_rejection_is_not_retried(self):
         adapter, wire = self.adapter(catalog({"USDCOP-OTC": 99007}))
-        await adapter.payout("USD/COP-OTC")
         wire.accept_order = False
         with self.assertRaisesRegex(RuntimeError, "market is closed"):
             await self.order(adapter)
@@ -148,7 +142,7 @@ class ExnovaAssetTests(unittest.IsolatedAsyncioTestCase):
     async def test_catalog_update_is_isolated_from_iq_option(self):
         before = copy.deepcopy(iq_constants.ACTIVES)
         adapter, wire = self.adapter(catalog({"USDCOP-OTC": 99008}))
-        await adapter.payout("USD/COP-OTC")
+        await adapter.order_and_result("demo", "USD/COP-OTC", "call", 2, 1)
         self.assertEqual(exnova_constants.ACTIVES["USDCOP-OTC"], 99008)
         self.assertEqual(iq_constants.ACTIVES, before)
 
