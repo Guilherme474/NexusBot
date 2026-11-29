@@ -85,6 +85,8 @@ class State:
     push_subscriptions: list=field(default_factory=list)
     executor: object=None
     adapters: dict=field(default_factory=dict)
+    # Independent trading-session state for each broker login and account mode.
+    session_profiles: dict=field(default_factory=dict)
     balance_refresh_task: Optional[asyncio.Task]=None
     balance_refresh_at: float=0.0
     auth_until: float=0.0  # In-memory lease; a restart must revalidate the account.
@@ -137,8 +139,55 @@ def load_all_states():
         except (OSError,ValueError,TypeError):
             log.exception("USER_STATE_LOAD_FAILED")
 
+SESSION_PROFILE_FIELDS=(
+    "history","sessions","day_profit","accumulated_loss","session_id","session_started_at",
+    "session_status","m1_direction_inverted","post_loss_by_timeframe","post_loss_waiting",
+    "post_loss_required","post_loss_wins","post_loss_advanced_level","post_loss_started_at",
+    "nexus_results_seen","seen","recovery_cycles","recovery_chunk","recovery_target",
+    "recovery_wins_remaining","broker_balance","execution"
+)
+
+def _capture_session_profile(st):
+    profile={}
+    for name in SESSION_PROFILE_FIELDS:
+        value=getattr(st,name)
+        if isinstance(value,set): value=list(value)
+        profile[name]=value
+    return profile
+
+def activate_session_profile(account_key,broker,mode):
+    """Persist the old broker/mode session and restore the independent target profile."""
+    st=current_state()
+    if st.broker_account_key==account_key:
+        st.broker=broker
+        st.config=st.config.model_copy(update={"mode":mode})
+        return False
+    _persist_config()
+    profile=st.session_profiles.get(account_key)
+    if not isinstance(profile,dict):
+        clean=State(uid=st.uid)
+        profile=_capture_session_profile(clean)
+    for name in SESSION_PROFILE_FIELDS:
+        value=profile.get(name,getattr(State(uid=st.uid),name))
+        if name in ("seen","nexus_results_seen"):
+            value=set(value or [])
+        setattr(st,name,value)
+    st.enabled=False
+    st.queue.clear()
+    st.last_signal=None
+    st.last_signal_decision=None
+    st.status="BOT DESATIVADO"
+    st.broker=broker
+    st.broker_account_key=account_key
+    st.config=st.config.model_copy(update={"mode":mode})
+    _persist_config()
+    return True
+
 def _persist_config():
     st=current_state()
+    if st.broker_account_key:
+        st.session_profiles[st.broker_account_key]=_capture_session_profile(st)
+        st.session_profiles=dict(list(st.session_profiles.items())[-50:])
     try:
         path=os.path.join(user_dir(st.uid),"state.json")
         os.makedirs(os.path.dirname(path),mode=0o700,exist_ok=True)
@@ -161,6 +210,7 @@ def _persist_config():
                 "recovery_chunk":st.recovery_chunk,"recovery_target":st.recovery_target,
                 "recovery_wins_remaining":st.recovery_wins_remaining,
                 "broker_balance":st.broker_balance,"broker_account_key":st.broker_account_key,
+                "session_profiles":st.session_profiles,
                 "push_subscriptions":st.push_subscriptions,
                 "execution":st.execution},fh,ensure_ascii=False)
             fh.flush(); os.fsync(fh.fileno())
@@ -184,6 +234,9 @@ def _restore_config(st):
             st.day_profit=float(data.get("day_profit",0) or 0)
             st.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
             st.broker_account_key=data.get("broker_account_key")
+            profiles=data.get("session_profiles")
+            if isinstance(profiles,dict):
+                st.session_profiles={str(k):v for k,v in list(profiles.items())[-50:] if isinstance(v,dict)}
             st.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
             st.recovery_target=float(data["recovery_target"]) if data.get("recovery_target") is not None else None
             st.recovery_wins_remaining=int(data.get("recovery_wins_remaining",0) or 0)
