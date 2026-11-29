@@ -66,6 +66,7 @@ class Adapter:
     def _sync_binary_assets(self):
         # Payout discovery already fetched this catalog. Reuse the Exnova
         # response so sending an order does not add another network request.
+        self._option_catalog={}
         connection=getattr(self.api,"api",None)
         response=getattr(connection,"api_option_init_all_result",None)
         if not isinstance(response,dict) or response.get("isSuccessful") is not True:
@@ -135,6 +136,8 @@ class Adapter:
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         await self.ensure_connected(mode)
+        if int(expiration) not in (1,5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na Exnova")
         asset=self._asset(asset); direction=str(direction).lower(); kind=str(operation_type).lower()
         if "digital" in kind:
             result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
