@@ -505,11 +505,10 @@ async def _run_signal(item):
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
     if state.executor is None: raise RuntimeError("Executor da corretora não configurado")
-    # Freeze one user/market direction for the entire sequence, at execution time.
+    # The Nexus Binary is the source of truth: never invert CALL/PUT.
+    # Keep the original direction unchanged for entry and every Gale leg.
     source_direction=s.direction
-    direction_inverted=s.expiry=="M1" and state.m1_direction_inverted.get(s.market,False)
-    if direction_inverted:
-        s=s.model_copy(update={"direction":"PUT" if source_direction=="CALL" else "CALL"})
+    direction_inverted=False
     # Execution-only: the Nexus Binary has already approved this signal and
     # applied its configured payout policy. Never fetch or gate payout here.
     state.execution={"stage":"PREPARANDO_ORDEM","signal":s.model_dump(),"at":time.time()}
@@ -600,10 +599,7 @@ async def _run_signal(item):
     if win:
         state.recovery_cycles=0
     label=("WIN" if len(legs)==1 else f"WIN G{len(legs)-1}") if win else ("DRAW" if draw else "LOSS")
-    # Only a fully executed, confirmed losing sequence changes future M1 signals.
-    # No toggles for per-leg losses, draws, skipped signals or order exceptions.
-    if s.expiry=="M1" and label=="LOSS" and len(legs)==c.gale_level+1 and not result.get("draw"):
-        state.m1_direction_inverted[s.market]=not direction_inverted
+    # A LOSS never changes the direction of subsequent Nexus Binary signals.
     state.status=label
     state.execution={"stage":"FINALIZADO","signal":s.model_dump(),"result":label,"profit":profit,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
@@ -1018,8 +1014,8 @@ async def get_state(session_date: Optional[str]=None):
             "session_id":state.session_id,"session_started_at":state.session_started_at,
             "session_status":state.session_status,
             "post_loss_by_timeframe":state.post_loss_by_timeframe,
-            "m1_direction_policy":"TOGGLE_AFTER_CONFIRMED_SEQUENCE_LOSS",
-            "m1_direction_inverted":state.m1_direction_inverted,
+            "m1_direction_policy":"EXACT_NEXUS_SIGNAL_DIRECTION",
+            "m1_direction_inverted":{},
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}
