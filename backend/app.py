@@ -301,7 +301,7 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     try:
         result=await adapter.connect(saved["email"],saved["password"],mode)
         previous=state.executor
-        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
+        if previous is not adapter and isinstance(previous,REMOTE_ADAPTERS):
             await previous.disconnect()
         state.broker=broker; bind_executor(adapter); _persist_config()
         return result
