@@ -169,13 +169,13 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
             await self.order(adapter, "EUR/USD")
         self.assertEqual(broker.orders, [])
 
-    async def test_long_expiry_binary_quote_does_not_authorize_turbo_order(self):
-        for quote in ({"turbo": 0, "binary": .87}, {"binary": .87}):
+    async def test_zero_or_missing_payout_does_not_block_catalog_valid_order(self):
+        for quote in ({"turbo": 0, "binary": .87}, {"binary": .87}, {}):
             adapter, broker = self.adapter(catalog({"EURUSD-op": 90015}))
             broker.profits = {"EURUSD-op": quote}
-            with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"): 
-                await self.order(adapter, "EUR/USD")
-            self.assertEqual(broker.orders, [])
+            await self.order(adapter, "EUR/USD")
+            self.assertEqual(len(broker.orders), 1)
+            self.assertEqual(broker.orders[0]["active_id"], 90015)
 
     async def test_suspended_or_disabled_asset_cannot_supply_quote(self):
         for status in ({"enabled": False}, {"is_suspended": True}):
@@ -183,8 +183,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
             response["result"]["turbo"]["actives"]["90016"].update(status)
             adapter, broker = self.adapter(response)
             broker.profits = {"EURUSD-op": {"turbo": .85}}
-            self.assertEqual(await adapter.payout("EUR/USD"), 0)
-            with self.assertRaisesRegex(RuntimeError, "sem payout"):
+            with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"):
                 await self.order(adapter, "EUR/USD")
             self.assertEqual(broker.orders, [])
 
@@ -200,10 +199,8 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
         for payout in (None, "invalid", float("nan"), float("inf"), -1, 85):
             adapter, broker = self.adapter(catalog({"EURUSD-op": 90018}))
             broker.profits = {"EURUSD-op": {"turbo": payout}}
-            self.assertEqual(await adapter.payout("EUR/USD"), 0)
-            with self.assertRaisesRegex(RuntimeError, "sem payout"):
-                await self.order(adapter, "EUR/USD")
-            self.assertEqual(broker.orders, [])
+            await self.order(adapter, "EUR/USD")
+            self.assertEqual(len(broker.orders), 1)
 
     async def test_new_failed_quote_clears_previous_alias(self):
         adapter, broker = self.adapter(catalog({"EURUSD-op": 90019}))
