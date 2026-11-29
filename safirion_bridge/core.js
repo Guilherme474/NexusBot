@@ -14,7 +14,7 @@ export function validateOrder(b) {
   if (!b || !/^[a-f0-9]{32}$/.test(b.request_id||'') || !['demo','real'].includes(b.mode) ||
       !['call','put'].includes(b.direction) || ![1,5].includes(b.expiration) ||
       !Number.isFinite(b.amount) || b.amount<=0 || Math.abs(Math.round(b.amount*100)-b.amount*100)>1e-7 ||
-      !Number.isInteger(b.expires_at) || !Number.isFinite(b.min_payout) || b.min_payout<=0 || b.min_payout>1 ||
+      !Number.isInteger(b.expires_at) ||
       typeof b.asset!=='string' || !b.asset || b.asset.length>80) throw new BridgeError('Ordem Safirion inválida',422);
   if (!['binária','binaria','binary','turbo'].includes(String(b.operation_type).toLowerCase()))
     throw new BridgeError('Safirion: este conector aceita sinais de opções binárias M1/M5',422);
@@ -99,7 +99,7 @@ export class Bridge {
   payout(id,asset,type) {
     if(!['binária','binaria','binary','turbo'].includes(String(type).toLowerCase()))throw new BridgeError('Safirion: use opções binárias M1/M5');
     const a=this.require(id),active=this.active(a,asset),payout=(100-active.profitCommissionPercent)/100;
-    if(!Number.isFinite(payout)||payout<=0||payout>1)throw new BridgeError('Payout Safirion indisponível');
+    if(!Number.isFinite(payout)||payout<0||payout>1)throw new BridgeError('Payout Safirion retornado em formato inválido');
     return {payout};
   }
   order(id,b) {
@@ -132,7 +132,6 @@ export class Bridge {
       if(ttl<=0||ttl>(b.expiration*60+3)*1000||ttl<(b.expiration*60-10)*1000)throw new BridgeError('Horário da entrada expirado');
       const instrument=instruments.getAvailableForBuyAt(now).find(x=>x.expiredAt.getTime()===b.expires_at*1000);
       if(!instrument)throw new BridgeError('Vencimento do sinal indisponível na Safirion');
-      if(instrument.profitPercent()/100+1e-9<b.min_payout)throw new BridgeError('Payout Safirion caiu antes da entrada');
       if(this.balance(a.id).balance<b.amount)throw new BridgeError('Saldo Safirion insuficiente');
       const observed=[];listener=p=>{observed.push(p);if(observed.length>100)observed.shift();};
       a.positions.subscribeOnUpdatePosition(listener);
