@@ -64,17 +64,27 @@ def normalize(asset):
     return str(asset).upper().replace("/", "").replace(" ", "")
 
 
-def sync_assets():
+def sync_assets(product=None):
     catalog = api.get_all_init()["result"]
     actives = api.get_all_ACTIVES_OPCODE()
     profits = {}
-    # Only use IDs returned by this broker; never substitute OTC/regular pairs.
-    for kind in ("binary", "turbo"):
-        for raw_id, entry in catalog.get(kind, {}).get("actives", {}).items():
-            code = normalize(entry.get("name", "").split(".", 1)[-1])
-            if not code or int(raw_id) <= 0:
+    # Match the exact product used by the order method. api.buy() places
+    # Turbo orders; digital orders use their own digital instrument catalog.
+    products = (product,) if product else ("binary", "turbo", "digital")
+    for product_name in products:
+        section = catalog.get(product_name, {})
+        entries = section.get("actives", {}) if isinstance(section, dict) else {}
+        for raw_id, entry in (entries.items() if isinstance(entries, dict) else ()):
+            if not isinstance(entry, dict):
                 continue
-            actives[code] = int(raw_id)
+            code = normalize(entry.get("name", "").split(".", 1)[-1])
+            try:
+                active_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if not code or active_id <= 0 or entry.get("enabled") is False or entry.get("is_suspended") is True:
+                continue
+            actives[code] = active_id
             commission = entry.get("option", {}).get("profit", {}).get("commission")
             if commission is not None:
                 profits[code] = max(0.0, (100 - float(commission)) / 100)
@@ -164,22 +174,30 @@ async def balance():
 
 
 @app.get("/payout", dependencies=[Depends(authorized)])
-async def payout(asset: str, operation_type: str = "Binária"):
+async def payout(asset: str, operation_type: str = "Binária", expiration: int = 1):
     def read():
         require_connection()
+        if expiration not in (1, 5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na Bullex")
         code = normalize(asset)
-        profits = sync_assets()
         kind = operation_type.lower()
         if "blitz" in kind:
-            raise RuntimeError("Bullex: use sinais de opções binárias ou digitais M1/M5")
+            raise RuntimeError("Bullex: operação Blitz não suportada")
         if "digital" in kind:
+            sync_assets()
+            if code not in api.get_all_ACTIVES_OPCODE():
+                raise RuntimeError(f"Ativo {code} sem opção Digital disponível na Bullex")
             value = float(api.get_digital_payout(code, seconds=5) or 0)
             value = value / 100 if value > 1 else value
         else:
+            # This bridge submits api.buy(), which is the Turbo product.
+            profits = sync_assets("turbo")
             if code not in profits:
-                raise RuntimeError(f"Ativo {code} indisponível na Bullex")
+                raise RuntimeError(f"Ativo {code} sem opção Turbo disponível para M{expiration} na Bullex")
             value = profits[code]
-        return {"payout": max(0, value)}
+        if not math.isfinite(value) or value <= 0:
+            raise RuntimeError(f"Ativo {code} sem payout disponível para M{expiration} na Bullex")
+        return {"payout": value}
     return await locked(read)
 
 
@@ -192,10 +210,13 @@ def execute(body, record):
     digital = "digital" in body.operation_type.lower()
     if "blitz" in body.operation_type.lower():
         raise RuntimeError("Bullex: operação Blitz não suportada")
-    if code not in api.get_all_ACTIVES_OPCODE():
+    available = sync_assets("turbo") if not digital else None
+    if digital:
         sync_assets()
-    if code not in api.get_all_ACTIVES_OPCODE():
-        raise RuntimeError(f"Ativo {code} indisponível na Bullex")
+        if code not in api.get_all_ACTIVES_OPCODE():
+            raise RuntimeError(f"Ativo {code} sem opção Digital disponível na Bullex")
+    elif code not in available:
+        raise RuntimeError(f"Ativo {code} sem opção Turbo disponível na Bullex")
     response = (api.buy_digital_spot(code, body.amount, body.direction, body.expiration)
                 if digital else api.buy(body.amount, code, body.direction, body.expiration))
     if not isinstance(response, (tuple, list)) or len(response) != 2:
