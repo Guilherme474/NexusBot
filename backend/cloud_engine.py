@@ -860,6 +860,8 @@ async def _new_real_session_with_live_balance():
 
 @router.post("/start")
 async def start(body:StartRequest=StartRequest()):
+    if any(x.get("saved") is False and x.get("status") in ("STOP_WIN","STOP_LOSS") for x in state.sessions):
+        raise HTTPException(409,"SESSION_SAVE_DECISION_REQUIRED")
     if _uncertain_execution():
         raise HTTPException(409,"Ordem anterior sem confirmação; confira na corretora e zere a sessão após a expiração")
     if state.executor is None: raise HTTPException(503,"Executor da corretora não configurado")
@@ -953,7 +955,6 @@ async def reset_real_session():
         raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
-    _archive_current_session("ORDEM_INDETERMINADA" if _uncertain_execution() else "ENCERRADA_MANUALMENTE")
     current_balance=await _broker_balance()
     if current_balance is None or current_balance < 0:
         raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
