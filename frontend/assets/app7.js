@@ -36,7 +36,7 @@ function renderTabs(force=false){
   const isToday=historyArchiveDateFilter===historyTodayIso();
   const liveTrades=modo==='real'?(Array.isArray(cloudStatus?.history)?cloudStatus.history:[]):(Array.isArray(ct.trades)?ct.trades:[]);
   const archived=Array.isArray(cloudSessions)?cloudSessions:[];
-  const filtered=archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter&&s.saved!==false);
+  const filtered=archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter&&s.saved!==false).sort((a,b)=>Number(a.started_at||a.ended_at||0)-Number(b.started_at||b.ended_at||0));
   const key=[modo,historyArchiveDateFilter,cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,
     liveTrades.map(x=>[x.id,x.result||x.status,x.profit,x.ts].join('~')).join(','),
     filtered.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')].join('::');
@@ -48,7 +48,7 @@ function renderTabs(force=false){
     const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
     const visibleTrades=modo==='real'?liveTrades.map(tradeCloudParaUI):liveTrades;
     const archivedHtml=filtered.map((s,i)=>{
-      const trades=(s.trades||[]).map(tradeCloudParaUI),n=i+1;
+      const trades=(s.trades||[]).map(tradeCloudParaUI),n=Number(s.number)||i+1;
       const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
       const sessionKey=String(s.id||s.date+'-'+n);
       return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
@@ -63,7 +63,7 @@ function renderTabs(force=false){
   const groups={};
   for(const s of filtered){const date=String(s.date||'Data não informada');(groups[date]||(groups[date]=[])).push(s);}
   const savedHtml=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title saved-day-title">${date}</div>${list.map((s,i)=>{
-    const trades=(s.trades||[]).map(tradeCloudParaUI),n=i+1;
+    const trades=(s.trades||[]).map(tradeCloudParaUI),n=Number(s.number)||i+1;
     const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
     const sessionKey=String(s.id||date+'-'+n);
     return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
