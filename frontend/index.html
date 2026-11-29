@@ -579,6 +579,21 @@ html[data-theme="light"] :is(.verdict.wait,.notice,.notice.demo-note,.status-pil
       </div>
     </div>
   </div>
+
+  <div class="modal-backdrop" id="sessionDecisionModal" aria-hidden="true">
+    <div class="modal session-decision-modal">
+      <div class="card-head"><div><div class="card-title">SESSÃO FINALIZADA</div><div class="settings-subtitle" id="sessionDecisionStatus">STOP ATINGIDO</div></div><span class="status-pill wait">DECISÃO</span></div>
+      <div class="card-body">
+        <p>Seu stop foi atingido. Deseja guardar os resultados desta sessão no histórico?</p>
+        <div class="session-decision-profit" id="sessionDecisionProfit">R$ 0,00</div>
+        <div class="modal-actions session-decision-actions">
+          <button class="btn btn-danger" id="deleteSessionArchiveBtn" type="button" onclick="decideSessionArchive('delete')">EXCLUIR SESSÃO</button>
+          <button class="btn btn-success" id="saveSessionArchiveBtn" type="button" onclick="decideSessionArchive('save')">SALVAR NO HISTÓRICO</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="/assets/nexus-auth.js?v=20261012.safirion1"></script>
