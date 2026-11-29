@@ -284,3 +284,19 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 /* Histórico da sessão: exibir somente Direto e G1. Mantém toda a lógica de execução intacta. */
 #paneSessao .gale-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 #paneSessao .gale-stats>.stat:nth-child(3){display:none!important}
+
+
+/* Histórico: cabeçalho compacto com seletor de data ao lado do título. */
+#paneSessao .history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;min-width:0}
+#paneSessao .history-heading{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+#paneSessao .history-toolbar .history-date-filter{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0;width:150px;flex:0 0 150px}
+#paneSessao .history-toolbar .history-date-filter label{margin:0;font-size:9px;line-height:1;letter-spacing:.1em}
+#paneSessao .history-toolbar .history-date-controls{display:block;width:100%}
+#paneSessao .history-toolbar .history-date-controls input{display:block;width:100%;min-width:0;box-sizing:border-box;padding:8px 9px;border-radius:10px;font-size:12px;min-height:36px}
+@media(max-width:420px){
+ #paneSessao .history-toolbar{gap:8px}
+ #paneSessao .history-heading{gap:6px}
+ #paneSessao .history-toolbar .history-date-filter{width:132px;flex-basis:132px}
+ #paneSessao .history-heading .card-title{font-size:12px}
+ #paneSessao .history-heading #historyCount{font-size:9px;padding:4px 6px}
+}
