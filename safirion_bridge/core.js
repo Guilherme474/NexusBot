@@ -149,8 +149,7 @@ export class Bridge {
     }
     if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em ${kind} na Safirion`);
     const active=matches[0];
-    if(active.isSuspended||(typeof active.canBeBoughtAt==='function'&&!active.canBeBoughtAt(now)))
-      throw new BridgeError(`Ativo ${code} fechado na Safirion`);
+    if(active.isSuspended)throw new BridgeError(`Ativo ${code} fechado na Safirion`);
     const instruments=await bounded(active.instruments(),5000);
     // Catalog loading is asynchronous and may cross the scheduled entry minute.
     // Use the broker clock AFTER the catalog is ready; the earlier timestamp can
