@@ -8,6 +8,14 @@ function itemTrade(t){const g1=t.galeLevel===2||t.g2?` • G2 ${brl(t.g2Amount)}
 function tradeCloudParaUI(h){const sig=h.signal||{},legs=Array.isArray(h.legs)?h.legs:[],galeLevel=Math.max(0,legs.length-1);return {id:h.id||'',ts:Number(h.ts||0)*1000,origem:'NEXUS',pair:sig.pair||'—',direction:sig.direction||'—',time:sig.time||'—',expiry:sig.expiry||'M1',amount:Number(legs[0]?.amount||0),g1:galeLevel>=1,g1Amount:Number(legs[1]?.amount||0),g2:galeLevel>=2,g2Amount:Number(legs[2]?.amount||0),galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':h.result==='DRAW'?'DRAW':'LOSS',profit:Number(h.profit||0)};}
 let historyRenderKey='';
 let historyRenderMode='';
+let historyArchiveDateFilter='';
+function historyDateIso(value){
+  const m=String(value||'').match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+  if(m)return `${m[3]}-${m[2]}-${m[1]}`;
+  const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';
+}
+function setHistoryArchiveDate(value){historyArchiveDateFilter=String(value||'');historyRenderKey='';renderTabs(true);}
+function clearHistoryArchiveDate(){setHistoryArchiveDate('');}
 function renderTabs(force=false){
   const ct=conta(),body=$('tabBody');
   if(historyRenderMode!==modo){historyRenderMode=modo;historyRenderKey='';force=true;}
@@ -19,17 +27,33 @@ function renderTabs(force=false){
     body.innerHTML=ct.trades.length?`<div class="history">${ct.trades.map(itemTrade).join('')}</div>`:'<div class="empty">Nenhuma entrada executada ainda.</div>';
     return;
   }
+  const liveTrades=Array.isArray(cloudStatus?.history)?cloudStatus.history:[];
   const archived=Array.isArray(cloudSessions)?cloudSessions:[];
-  const current=cloudStatus?.session_id&&Array.isArray(cloudStatus?.history)&&cloudStatus.history.length?{id:cloudStatus.session_id,date:new Date((cloudStatus.session_started_at||Date.now()/1000)*1000).toLocaleDateString('pt-BR'),number:null,status:cloudStatus.session_status||'ACTIVE',profit:Number(cloudStatus.day_profit||0),trades:cloudStatus.history,current:true}:null;
-  const all=current?[current,...archived.filter(x=>x.id!==current.id)]:archived;
-  $('historyCount').textContent=`${all.length} ${all.length===1?'sessão':'sessões'}`;
-  const key='real|'+all.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length,(s.trades||[])[0]?.id||''].join(':')).join('|');
+  const key='real|'+[cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,liveTrades.length,liveTrades.map(x=>x.id).join(',')].join(':')+'|'+archived.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')+'|'+historyArchiveDateFilter;
   if(!force&&key===historyRenderKey)return;
-  const openSessions=new Set(Array.from(body.querySelectorAll('.session-archive[open]')).map(d=>d.dataset.sessionKey).filter(Boolean));
+  const archiveOpen=!!body.querySelector('.saved-history')?.open;
   historyRenderKey=key;
-  if(!all.length){body.innerHTML='<div class="empty">Nenhuma sessão REAL registrada ainda.</div>';return;}
-  const groups={};for(const s of all)(groups[s.date]||(groups[s.date]=[])).push(s);
-  body.innerHTML=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title" style="margin:14px 0 8px">${date}</div>${list.map((s,i)=>{const trades=(s.trades||[]).map(tradeCloudParaUI);const n=s.number||Math.max(1,list.length-i);const status=s.current&&s.status==='PAUSED'?'PAUSADA':s.current?'ATIVA':String(s.status||'ENCERRADA').replaceAll('_',' ');const sign=Number(s.profit)>0?'+':'';const sessionKey=String(s.id||date+'-'+n);const shouldOpen=s.current||openSessions.has(sessionKey);return `<details class="session-archive" data-session-key="${sessionKey}" ${shouldOpen?'open':''}><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada executada.</div>'}</div></details>`;}).join('')}</div>`).join('');
+  $('historyCount').textContent=`${liveTrades.length} ${liveTrades.length===1?'entrada':'entradas'}`;
+  const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
+  const liveHtml=`<section class="history-live">
+    <div class="history-block-head"><div><div class="card-title">SESSÃO ATUAL</div><small>Operações desta sessão, sem misturar com sessões arquivadas</small></div><span class="status-pill real">${liveStatus}</span></div>
+    <div class="history">${liveTrades.length?liveTrades.map(tradeCloudParaUI).map(itemTrade).join(''):'<div class="empty">Nenhuma operação registrada na sessão atual.</div>'}</div>
+  </section>`;
+  const filtered=historyArchiveDateFilter?archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter):archived;
+  const groups={};for(const s of filtered){const date=String(s.date||'Data não informada');(groups[date]||(groups[date]=[])).push(s);}
+  const savedHtml=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title saved-day-title">${date}</div>${list.map((s,i)=>{
+    const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,list.length-i);
+    const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
+    const sessionKey=String(s.id||date+'-'+n);
+    return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div></details>`;
+  }).join('')}</div>`).join('');
+  body.innerHTML=liveHtml+`<details class="saved-history" ${archiveOpen?'open':''}>
+    <summary><span><strong>HISTÓRICO SALVO</strong><small>${archived.length} sessões arquivadas</small></span><span class="saved-history-chevron">⌄</span></summary>
+    <div class="saved-history-content">
+      <div class="history-date-filter"><label for="historyArchiveDate">Pesquisar por data</label><div class="history-date-controls"><input id="historyArchiveDate" type="date" value="${historyArchiveDateFilter}" onchange="setHistoryArchiveDate(this.value)"><button type="button" class="btn btn-ghost mini" onclick="clearHistoryArchiveDate()">LIMPAR</button></div></div>
+      <div class="saved-session-list">${filtered.length?savedHtml:(historyArchiveDateFilter?'<div class="empty">Nenhuma sessão salva nesta data.</div>':'<div class="empty">Nenhuma sessão salva ainda.</div>')}</div>
+    </div>
+  </details>`;
 }
 function renderNotice(){const n=$('modeNotice'),linhas=[];let cls='notice';if(avisoBot){cls='notice warning';linhas.push(`<b>${avisoBot}</b>`);}n.style.display=linhas.length?'block':'none';n.className=cls;n.innerHTML=linhas.join('<br>');}
 function renderSourceStatus(){const el=document.querySelector('.source-status');if(!el)return;const ligado=!!cloudStatus?.enabled;el.textContent=ligado?'BOT ATIVO':'BOT INATIVO';el.classList.toggle('off',!ligado);}
