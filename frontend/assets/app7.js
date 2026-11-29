@@ -42,7 +42,7 @@ function renderTabs(force=false){
     filtered.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')].join('::');
   if(!force&&key===historyRenderKey)return;
   historyRenderKey=key;
-  const visibleCount=isToday?liveTrades.length:filtered.reduce((n,s)=>n+(Array.isArray(s.trades)?s.trades.length:0),0);
+  const visibleCount=filtered.reduce((n,s)=>n+(Array.isArray(s.trades)?s.trades.length:0),0)+(isToday?liveTrades.length:0);
   $('historyCount').textContent=`${visibleCount} ${visibleCount===1?'entrada':'entradas'}`;
   if(isToday){
     const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
