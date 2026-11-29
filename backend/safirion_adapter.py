@@ -130,13 +130,13 @@ class Adapter:
             params["expires_at"] = int(expires_at)
         data = await asyncio.to_thread(self.api.call, "GET", "/payout", params=params)
         payout = float(data["payout"])
-        if not math.isfinite(payout) or not 0 < payout <= 1:
-            raise RuntimeError("Payout Safirion indisponível")
+        if not math.isfinite(payout) or not 0 <= payout <= 1:
+            raise RuntimeError("Payout Safirion retornado em formato inválido")
         self._quotes[(asset, operation_type)] = payout
         return payout
 
     async def order_and_result(self, mode, asset, direction, amount, expiration,
-                               operation_type="Binária", *, expires_at=None, min_payout=0):
+                               operation_type="Binária", *, expires_at=None):
         self.execution = {"stage": "PREPARING_ORDER", "submitted": False}
         await self.ensure_connected(mode)
         if expires_at is None:
@@ -148,7 +148,7 @@ class Adapter:
         payload = {"request_id": request_id, "mode": mode, "asset": asset,
                    "direction": str(direction).lower(), "amount": amount,
                    "expiration": expiration, "operation_type": operation_type,
-                   "expires_at": int(expires_at), "min_payout": max(payout, min_payout)}
+                   "expires_at": int(expires_at)}
         # From this point a transport timeout is ambiguous: the bridge may have
         # accepted the request. Keep the fail-safe flag until its durable record
         # proves that validation stopped before the broker submission.
