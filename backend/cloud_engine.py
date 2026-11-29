@@ -373,6 +373,19 @@ async def _push_stop(kind):
     if len(valid)!=len(state.push_subscriptions):
         state.push_subscriptions=valid; _persist_config()
 
+def _balance_api(executor):
+    api=getattr(executor,"api",None)
+    getter=getattr(api,"get_balance",None)
+    if callable(getter):
+        return api,getter
+    # Exnova wraps the underlying broker SDK in adapter.api.api.
+    nested=getattr(api,"api",None)
+    getter=getattr(nested,"get_balance",None)
+    if callable(getter):
+        return nested,getter
+    return api,None
+
+
 async def _broker_balance():
     if state.executor is None: return None
     try:
@@ -385,8 +398,7 @@ async def _broker_balance():
             ensure=getattr(state.executor,"ensure_connected",None)
             if callable(ensure):
                 await ensure(state.config.mode)
-            api=getattr(state.executor,"api",None)
-            getter=getattr(api,"get_balance",None)
+            api,getter=_balance_api(state.executor)
             if not callable(getter): return None
             raw=await asyncio.to_thread(getter)
         value=round(float(raw),2)
@@ -902,7 +914,7 @@ async def _refresh_panel_balance(executor,api,account_key,session_id,balance,exe
         else:
             ensure=getattr(executor,"ensure_connected",None)
             if callable(ensure): await ensure("real")
-            getter=getattr(api,"get_balance",None)
+            balance_api,getter=_balance_api(executor)
             if not callable(getter): return
             value=round(float(await asyncio.to_thread(getter)),2)
         if (state.executor is not executor or getattr(executor,"api",None) is not api
@@ -926,7 +938,8 @@ def _schedule_panel_balance_refresh():
     if state.broker=="IQ Option":
         can_read=callable(getattr(state.executor,"get_balance",None))
     else:
-        can_read=callable(getattr(api,"get_balance",None))
+        _,getter=_balance_api(state.executor)
+        can_read=callable(getter)
     if getattr(state.executor,"mode","real")!="real" or not can_read:return
     state.balance_refresh_at=time.monotonic()
     state.balance_refresh_task=asyncio.create_task(_refresh_panel_balance(
