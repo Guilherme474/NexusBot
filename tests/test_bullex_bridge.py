@@ -123,6 +123,20 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.result()["result"], {"order_id": 7123, "profit": 1.72, "win": True})
         self.assertEqual(FakeBroker.instances[-1].buys, [(2, 9999, "call", 1, "PRACTICE")])
 
+    def test_order_is_allowed_when_catalog_has_no_payout_metadata(self):
+        self.connect()
+        def catalog_without_commission():
+            return {"isSuccessful": True, "result": {"turbo": {"actives": {
+                "9999": {"name": "front.USDCOP-OTC", "option": {"profit": {"commission": None}}}
+            }}}}
+        FakeBroker.get_all_init = lambda self: catalog_without_commission()
+        self.order()
+        self.assertEqual(self.result()["state"], "done")
+        self.assertEqual(len(FakeBroker.instances[-1].buys), 1)
+        FakeBroker.get_all_init = lambda self: {"isSuccessful": True, "result": {"turbo": {"actives": {
+            "9999": {"name": "front.USDCOP-OTC", "option": {"profit": {"commission": 14}}}
+        }}}}
+
     def test_real_m5_put_uses_real_balance(self):
         self.connect("real")
         self.order(mode="real", expiration=5, direction="put")
