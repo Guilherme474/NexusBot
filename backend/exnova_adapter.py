@@ -142,6 +142,8 @@ class Adapter:
         if "digital" in kind:
             result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
         else:
+            if not self._catalog_product_entry(asset,"turbo"):
+                raise RuntimeError(f"Ativo {asset} sem opção Turbo confirmada no catálogo da Exnova")
             asset=self._resolve_binary_asset(asset)
             result=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
         if not isinstance(result,(tuple,list)) or len(result)<2: raise RuntimeError(f"Resposta inválida Exnova: {result!r}")
