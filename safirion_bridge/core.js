@@ -10,14 +10,21 @@ export async function bounded(promise, ms, message='Safirion sem resposta') {
   finally { clearTimeout(timer); }
 }
 export function normalize(value) { return String(value||'').toUpperCase().replace(/[ /]/g,''); }
+export function normalizeOperationType(value) {
+  const type=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  if(['binaria','binary'].includes(type))return 'binary';
+  if(['digital','digital option','opcao digital','opcoes digitais'].includes(type))return 'digital';
+  if(type==='turbo')return 'turbo';
+  if(type==='blitz')return 'blitz';
+  return null;
+}
 export function validateOrder(b) {
   if (!b || !/^[a-f0-9]{32}$/.test(b.request_id||'') || !['demo','real'].includes(b.mode) ||
       !['call','put'].includes(b.direction) || ![1,5].includes(b.expiration) ||
       !Number.isFinite(b.amount) || b.amount<=0 || Math.abs(Math.round(b.amount*100)-b.amount*100)>1e-7 ||
-      !Number.isInteger(b.expires_at) || !Number.isFinite(b.min_payout) || b.min_payout<=0 || b.min_payout>1 ||
-      typeof b.asset!=='string' || !b.asset || b.asset.length>80) throw new BridgeError('Ordem Safirion inválida',422);
-  if (!['binária','binaria','binary','turbo'].includes(String(b.operation_type).toLowerCase()))
-    throw new BridgeError('Safirion: este conector aceita sinais de opções binárias M1/M5',422);
+      !Number.isInteger(b.expires_at) || !Number.isFinite(b.min_payout) || b.min_payout<0 || b.min_payout>1 ||
+      typeof b.asset!=='string' || !b.asset || b.asset.length>80 || !normalizeOperationType(b.operation_type))
+    throw new BridgeError('Ordem Safirion inválida ou tipo de opção não suportado',422);
 }
 export function netResult(position, order, balanceId) {
   if (position.status!=='closed' || position.balanceId!==balanceId ||
@@ -73,8 +80,6 @@ export class Bridge {
       }
       const balance=matching[0];
       if(!Number.isFinite(balance.amount))throw new BridgeError('Saldo Safirion inválido');
-      stage='turbo_options';
-      const turbo=await bounded(sdk.turboOptions(),8000);
       stage='positions';
       const positions=await bounded(sdk.positions(),8000);
       stage='websocket_state';
@@ -83,7 +88,7 @@ export class Bridge {
       // Bind state changes to this exact instance, so an old account cannot update a new login.
       connection.subscribeOnStateChanged(state=>{if(a.sdk===sdk)a.connected=state==='connected';});
       if(a.sdk)void a.sdk.shutdown().catch(()=>{});
-      Object.assign(a,{sdk,balance,turbo,positions,mode:b.mode,connected:true,last_error:null});
+      Object.assign(a,{sdk,balance,turbo:null,positions,mode:b.mode,connected:true,last_error:null});
       return this.status(id);
     } catch(e) {
       expired=true;if(candidate)void candidate.shutdown().catch(()=>{});
@@ -101,18 +106,44 @@ export class Bridge {
   }
   require(id) {const a=this.account(id);if(!a.sdk||!a.connected)throw new BridgeError('Safirion desconectada');return a;}
   balance(id) {const a=this.require(id);if(!Number.isFinite(a.balance.amount))throw new BridgeError('Saldo Safirion indisponível');return {balance:a.balance.amount,mode:a.mode};}
-  active(a,asset) {
-    const code=normalize(asset),matches=a.turbo.getActives().filter(x=>normalize(x.ticker)===code);
-    if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível na Safirion`);
-    const active=matches[0],now=a.sdk.currentTime();
-    if(active.isSuspended||!active.canBeBoughtAt(now))throw new BridgeError(`Ativo ${code} fechado na Safirion`);
-    return active;
+  async resolveOption(a,asset,type,expiration,expiresAt) {
+    const kind=normalizeOperationType(type),code=normalize(asset),now=a.sdk.currentTime();
+    if(!kind)throw new BridgeError('Tipo de opção não suportado pela Safirion',422);
+    if(kind==='blitz') {
+      const api=await bounded(a.sdk.blitzOptions(),5000),matches=api.getActives().filter(x=>normalize(x.ticker)===code);
+      if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em Blitz na Safirion`);
+      const active=matches[0],seconds=expiration*60;
+      if(active.isSuspended||!active.canBeBoughtAt(now))throw new BridgeError(`Ativo ${code} fechado na Safirion`);
+      const times=Array.isArray(active.expirationTimes)?active.expirationTimes.map(Number):[];
+      if(!times.includes(seconds))throw new BridgeError(`Expiração de ${expiration} minuto(s) não oferecida em Blitz para ${code}`);
+      if(Math.abs((now.getTime()+seconds*1000)-expiresAt*1000)>5000)
+        throw new BridgeError('O horário programado não corresponde ao vencimento Blitz solicitado');
+      const payout=Number.isFinite(active.profitCommissionPercent)?(100-active.profitCommissionPercent)/100:NaN;
+      return {kind,api,active,instrument:null,payout,expiresAt:now.getTime()+seconds*1000};
+    }
+    const api=await bounded(kind==='digital'?a.sdk.digitalOptions():kind==='binary'?a.sdk.binaryOptions():a.sdk.turboOptions(),5000);
+    const source=kind==='digital'?api.getUnderlyingsAvailableForTradingAt(now):api.getActives();
+    const matches=source.filter(x=>normalize(x.ticker)===code);
+    if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em ${kind} na Safirion`);
+    const active=matches[0];
+    if(active.isSuspended||(typeof active.canBeBoughtAt==='function'&&!active.canBeBoughtAt(now)))
+      throw new BridgeError(`Ativo ${code} fechado na Safirion`);
+    const instruments=await bounded(active.instruments(),5000);
+    const available=instruments.getAvailableForBuyAt(now);
+    const instrument=available.find(x=>x.expiredAt instanceof Date&&Math.abs(x.expiredAt.getTime()-expiresAt*1000)<=1500);
+    if(!instrument) {
+      const offered=available.map(x=>x.expiredAt instanceof Date?Math.floor(x.expiredAt.getTime()/1000):null).filter(Number.isInteger);
+      console.warn('[SAFIRION_EXPIRY_UNAVAILABLE]',JSON.stringify({kind,asset:code,requested:expiresAt,offered:offered.slice(0,12)}));
+      throw new BridgeError(`Vencimento M${expiration} indisponível para ${code} em ${kind.toUpperCase()} na Safirion`);
+    }
+    const payout=Number(instrument.profitPercent())/100;
+    if(!Number.isFinite(payout)||payout<=0||payout>1)throw new BridgeError('Payout Safirion indisponível para o vencimento solicitado');
+    return {kind,api,active,instrument,payout,expiresAt:instrument.expiredAt.getTime()};
   }
-  payout(id,asset,type) {
-    if(!['binária','binaria','binary','turbo'].includes(String(type).toLowerCase()))throw new BridgeError('Safirion: use opções binárias M1/M5');
-    const a=this.require(id),active=this.active(a,asset),payout=(100-active.profitCommissionPercent)/100;
-    if(!Number.isFinite(payout)||payout<=0||payout>1)throw new BridgeError('Payout Safirion indisponível');
-    return {payout};
+  async payout(id,asset,type,expiration=1,expiresAt) {
+    const a=this.require(id),when=Number.isInteger(expiresAt)?expiresAt:Math.floor(a.sdk.currentTime().getTime()/1000)+expiration*60;
+    const option=await this.resolveOption(a,asset,type,expiration,when);
+    return {payout:option.payout,expires_at:Math.floor(option.expiresAt/1000),operation_type:option.kind};
   }
   order(id,b) {
     validateOrder(b);const a=this.account(id),old=a.records[b.request_id];
@@ -136,20 +167,24 @@ export class Bridge {
   async execute(a,b,r) {
     let submitted=false,listener=null;
     try {
-      const active=this.active(a,b.asset);
-      const instruments=await bounded(active.instruments(),5000);
       const now=a.sdk.currentTime();
       if(Math.abs(now.getTime()-this.now())>5000)throw new BridgeError('Relógio Safirion fora de sincronia');
       const ttl=b.expires_at*1000-now.getTime();
       if(ttl<=0||ttl>(b.expiration*60+3)*1000||ttl<(b.expiration*60-10)*1000)throw new BridgeError('Horário da entrada expirado');
-      const instrument=instruments.getAvailableForBuyAt(now).find(x=>x.expiredAt.getTime()===b.expires_at*1000);
-      if(!instrument)throw new BridgeError('Vencimento do sinal indisponível na Safirion');
-      if(instrument.profitPercent()/100+1e-9<b.min_payout)throw new BridgeError('Payout Safirion caiu antes da entrada');
+      const option=await this.resolveOption(a,b.asset,b.operation_type,b.expiration,b.expires_at);
+      if(Math.abs(option.expiresAt-b.expires_at*1000)>1500)
+        throw new BridgeError('A Safirion não confirmou o vencimento exato solicitado');
+      if(option.payout+1e-9<b.min_payout)throw new BridgeError('Payout Safirion caiu antes da entrada');
       if(this.balance(a.id).balance<b.amount)throw new BridgeError('Saldo Safirion insuficiente');
       const observed=[];listener=p=>{observed.push(p);if(observed.length>100)observed.shift();};
       a.positions.subscribeOnUpdatePosition(listener);
       this.require(a.id);this.checkReal(b.mode);submitted=true;
-      const order=await bounded(a.turbo.buy(instrument,b.direction,b.amount,a.balance),10000,'Ordem sem confirmação; confira o histórico Safirion');
+      const order=await bounded(option.kind==='digital'
+        ?option.api.buySpotStrike(option.instrument,b.direction,b.amount,a.balance)
+        :option.kind==='blitz'
+          ?option.api.buy(option.active,b.direction,b.expiration*60,b.amount,a.balance)
+          :option.api.buy(option.instrument,b.direction,b.amount,a.balance),
+        10000,'Ordem sem confirmação; confira o histórico Safirion');
       if(!Number.isInteger(order.id)||order.id<=0)throw new BridgeError('Ordem sem identificação válida');
       r.order_id=order.id;this.save(a);
       const deadline=b.expires_at*1000+90000;
