@@ -20,7 +20,9 @@ function syncCloudBotState(){
 }
 async function readCloudBotState(){
   try{
-    const s=await adapterFetch('/api/state',{timeout:5000});
+    const archiveDate=String(globalThis.NEXUS_BOT_HISTORY_DATE||'');
+    const statePath=archiveDate?('/api/state?session_date='+encodeURIComponent(archiveDate)):'/api/state';
+    const s=await adapterFetch(statePath,{timeout:5000});
     if(typeof hidratarContaCloud==='function')hidratarContaCloud(s);
     cloudStatus=s;
     cloudSessions=Array.isArray(s?.sessions)?s.sessions:[];
