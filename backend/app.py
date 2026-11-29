@@ -282,7 +282,7 @@ async def broker_connect(code:str, body:BrokerLogin):
             task=getattr(previous,"_task",None)
             if task: task.cancel(); previous._task=None
             previous.connected=False
-            if not isinstance(previous,(BullexAdapter,SafirionAdapter)):
+            if not isinstance(previous,REMOTE_ADAPTERS):
                 previous.api=None
         return result
     except HTTPException:
