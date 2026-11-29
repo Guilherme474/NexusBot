@@ -152,11 +152,17 @@ export class Bridge {
     if(active.isSuspended||(typeof active.canBeBoughtAt==='function'&&!active.canBeBoughtAt(now)))
       throw new BridgeError(`Ativo ${code} fechado na Safirion`);
     const instruments=await bounded(active.instruments(),5000);
-    const available=instruments.getAvailableForBuyAt(now);
+    // Catalog loading is asynchronous and may cross the scheduled entry minute.
+    // Use the broker clock AFTER the catalog is ready; the earlier timestamp can
+    // be one second before entry and produce an empty M1/M5 expiry list.
+    const quoteNow=a.sdk.currentTime();
+    if(active.isSuspended||(typeof active.canBeBoughtAt==='function'&&!active.canBeBoughtAt(quoteNow)))
+      throw new BridgeError(`Ativo ${code} fechado na Safirion`);
+    const available=instruments.getAvailableForBuyAt(quoteNow);
     const instrument=available.find(x=>x.expiredAt instanceof Date&&Math.abs(x.expiredAt.getTime()-expiresAt*1000)<=1500);
     if(!instrument) {
       const offered=available.map(x=>x.expiredAt instanceof Date?Math.floor(x.expiredAt.getTime()/1000):null).filter(Number.isInteger);
-      console.warn('[SAFIRION_EXPIRY_UNAVAILABLE]',JSON.stringify({kind,asset:code,requested:expiresAt,offered:offered.slice(0,12)}));
+      console.warn('[SAFIRION_EXPIRY_UNAVAILABLE]',JSON.stringify({kind,asset:code,requested:expiresAt,queriedAt:Math.floor(quoteNow.getTime()/1000),offered:offered.slice(0,12)}));
       throw new BridgeError(`Vencimento M${expiration} indisponível para ${code} em ${kind.toUpperCase()} na Safirion`);
     }
     // Payout is informational only. The exact active + instrument expiry
