@@ -318,3 +318,17 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
  #paneSessao .history-toolbar .history-date-filter{width:155px;flex-basis:155px}
  #paneSessao .history-toolbar .history-date-controls input{min-height:40px;font-size:12px;padding:8px 10px}
 }
+
+/* Histórico em coluna única: cards ocupam toda a largura e sessões são recolhíveis. */
+#paneSessao #tabBody{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;min-width:0}
+#paneSessao #tabBody>.history-live,#paneSessao #tabBody>.session-day,#paneSessao #tabBody>section{display:flex;flex-direction:column;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+#paneSessao .session-day{gap:10px}
+#paneSessao .session-archive{display:block;width:100%;max-width:none;box-sizing:border-box;margin:0 0 10px}
+#paneSessao .session-archive>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;cursor:pointer}
+#paneSessao .session-archive>.history{width:100%;box-sizing:border-box}
+#paneSessao .history-live{width:100%;max-width:none;box-sizing:border-box}
+#paneSessao .session-decision-modal .card-body p{color:#d5e1dc;line-height:1.5}
+#paneSessao .session-decision-profit{font-size:26px;font-weight:800;color:#00dc86;margin:14px 0}
+#sessionDecisionModal.open{display:flex}
+.session-decision-actions{display:flex;gap:10px;flex-wrap:wrap}
+.session-decision-actions .btn{flex:1;min-width:145px}
