@@ -14,7 +14,7 @@ class Adapter:
         self.api=None; self.email=None; self.password=None; self.mode="demo"
         self.connected=False; self.last_error=None; self.last_ok=0.0
         self._task=None; self._lock=asyncio.Lock()
-        self.execution={"stage":"IDLE","ts":time.time()}
+        self.execution={"stage":"IDLE","ts":time.time()}; self._option_catalog={}
 
     async def connect(self,email:str,password:str,mode:str="demo"):
         if ExNova is None: raise RuntimeError(f"Falha ao carregar Exnova: {EXNOVA_IMPORT_ERROR}")
@@ -72,8 +72,9 @@ class Adapter:
             return
         catalog=response.get("result")
         if not isinstance(catalog,dict): return
+        self._option_catalog=catalog
         actives=self.api.get_all_ACTIVES_OPCODE()
-        for kind in ("binary","turbo"):
+        for kind in ("binary","turbo","digital"):
             section=catalog.get(kind)
             if not isinstance(section,dict): continue
             entries=section.get("actives")
@@ -98,15 +99,39 @@ class Adapter:
             "EXNOVA_ASSET_RESOLVED asset=%s active_id=%s",code,actives[code])
         return code
 
-    async def payout(self,asset:str,operation_type:str="Binária"):
+    def _catalog_product_entry(self,asset,product):
+        section=self._option_catalog.get(product,{})
+        entries=section.get("actives",{}) if isinstance(section,dict) else {}
+        for raw_id,entry in entries.items() if isinstance(entries,dict) else ():
+            if not isinstance(entry,dict): continue
+            name=entry.get("name")
+            if isinstance(name,str) and self._asset(name.split(".",1)[-1])==asset:
+                if entry.get("enabled") is False or entry.get("is_suspended") is True:
+                    return None
+                return entry
+        return None
+
+    async def payout(self,asset:str,operation_type:str="Binária",expiration:int=1):
         await self.ensure_connected(self.mode)
+        if int(expiration) not in (1,5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na Exnova")
         asset=self._asset(asset); kind=str(operation_type).lower()
+        if "blitz" in kind:
+            raise RuntimeError("Blitz não validado no adapter Exnova")
         if "digital" in kind:
-            return max(0,float(await asyncio.to_thread(self.api.get_digital_current_profit,asset,1) or 0)/100)
+            value=float(await asyncio.to_thread(self.api.get_digital_current_profit,asset,int(expiration)) or 0)/100
+            if value<=0:
+                raise RuntimeError(f"Digital {asset} sem payout disponível para M{expiration} na Exnova")
+            return value
         profits=await asyncio.to_thread(self.api.get_all_profit)
         self._sync_binary_assets()
+        if not self._catalog_product_entry(asset,"turbo"):
+            raise RuntimeError(f"Ativo {asset} sem opção Turbo disponível para M{expiration} na Exnova")
         item=(profits or {}).get(asset,{})
-        return max(0,float(item.get("turbo",item.get("binary",0)) or 0))
+        value=float(item.get("turbo",0) or 0)
+        if value<=0:
+            raise RuntimeError(f"Ativo {asset} sem payout Turbo disponível para M{expiration} na Exnova")
+        return value
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         await self.ensure_connected(mode)
