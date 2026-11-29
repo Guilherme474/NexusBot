@@ -121,8 +121,6 @@ class Adapter:
             raise RuntimeError("Blitz não validado no adapter Exnova")
         if "digital" in kind:
             value=float(await asyncio.to_thread(self.api.get_digital_current_profit,asset,int(expiration)) or 0)/100
-            if value<=0:
-                raise RuntimeError(f"Digital {asset} sem payout disponível para M{expiration} na Exnova")
             return value
         profits=await asyncio.to_thread(self.api.get_all_profit)
         self._sync_binary_assets()
@@ -130,8 +128,6 @@ class Adapter:
             raise RuntimeError(f"Ativo {asset} sem opção Turbo disponível para M{expiration} na Exnova")
         item=(profits or {}).get(asset,{})
         value=float(item.get("turbo",0) or 0)
-        if value<=0:
-            raise RuntimeError(f"Ativo {asset} sem payout Turbo disponível para M{expiration} na Exnova")
         return value
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
