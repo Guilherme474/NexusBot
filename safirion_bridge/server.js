@@ -32,7 +32,7 @@ http.createServer(async(req,res)=>{
     else if(action==='disconnect'&&req.method==='POST')result=await bridge.disconnect(id);
     else if(action==='status'&&req.method==='GET')result=bridge.status(id);
     else if(action==='balance'&&req.method==='GET')result=bridge.balance(id);
-    else if(action==='payout'&&req.method==='GET')result=bridge.payout(id,url.searchParams.get('asset'),url.searchParams.get('operation_type'));
+    else if(action==='payout'&&req.method==='GET')result=await bridge.payout(id,url.searchParams.get('asset'),url.searchParams.get('operation_type'),Number(url.searchParams.get('expiration')||1),Number(url.searchParams.get('expires_at'))||undefined);
     else if(action==='order'&&requestId&&req.method==='GET')result=bridge.orderStatus(id,requestId);
     else if(action==='order'&&!requestId&&req.method==='POST')result=bridge.order(id,await body(req));
     else throw new BridgeError('Método não permitido',405);
