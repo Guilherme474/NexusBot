@@ -285,6 +285,9 @@ async def _read_fresh_broker_balance(adapter, broker, mode):
         api=getattr(adapter,"api",None)
         getter=getattr(api,"get_balance",None)
         if not callable(getter):
+            api=getattr(api,"api",None)
+            getter=getattr(api,"get_balance",None)
+        if not callable(getter):
             raise RuntimeError(f"Leitor de saldo da {broker} indisponível")
         raw=await asyncio.to_thread(getter)
     value=float(raw)
