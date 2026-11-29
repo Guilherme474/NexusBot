@@ -229,6 +229,8 @@ class Adapter:
 
     async def order_and_result(self,mode:str,asset:str,direction:str,amount:float,expiration:int,operation_type:str="Binária"):
         raw_asset=asset
+        if int(expiration) not in (1,5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na IQ Option")
         asset=self._asset_code(asset)
         direction=str(direction).lower()
         self._trace("PREPARANDO",asset=asset,direction=direction,amount=amount,expiration=expiration,mode=mode,submitted=False)
