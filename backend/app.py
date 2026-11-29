@@ -309,15 +309,13 @@ async def broker_connect(code:str, body:BrokerLogin):
     try:
         # A troca de login na mesma corretora precisa substituir a sessão, não
         # reaproveitar o status/conexão anterior nem o saldo que ficou em cache.
-        state.broker_balance=None
-        state.broker_account_key=None
-        state.balance_refresh_at=0.0
         result=await adapter.connect(body.email,body.password,body.mode)
         _save_credentials(broker,body.email,body.password)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         account_key=_broker_account_key(broker,body.email,body.mode)
         activate_session_profile(account_key,broker,body.mode)
+        state.balance_refresh_at=0.0
         bind_executor(adapter)
         if body.mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,body.mode)
@@ -349,14 +347,12 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
         state.broker_account_key=_broker_account_key(state.broker,old_email,state.config.mode)
     adapter=_selected_adapter(broker)
     try:
-        state.broker_balance=None
-        state.broker_account_key=None
-        state.balance_refresh_at=0.0
         result=await adapter.connect(saved["email"],saved["password"],mode)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         account_key=_broker_account_key(broker,saved["email"],mode)
         activate_session_profile(account_key,broker,mode)
+        state.balance_refresh_at=0.0
         bind_executor(adapter)
         if mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,mode)
