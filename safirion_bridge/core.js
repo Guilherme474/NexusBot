@@ -152,8 +152,11 @@ export class Bridge {
     // Payout is informational only. The exact active + instrument expiry
     // above determine tradability; absent/invalid payout must not block an
     // already approved NEXUS signal from reaching the broker.
-    const rawPayout=Number(instrument.profitPercent())/100;
-    const payout=Number.isFinite(rawPayout)&&rawPayout>=0&&rawPayout<=1?rawPayout:null;
+    let payout=null;
+    try {
+      const rawPayout=Number(instrument.profitPercent())/100;
+      if(Number.isFinite(rawPayout)&&rawPayout>=0&&rawPayout<=1)payout=rawPayout;
+    } catch { /* missing payout metadata does not make the instrument untradable */ }
     return {kind,api,active,instrument,payout,expiresAt:instrument.expiredAt.getTime()};
   }
   async payout(id,asset,type,expiration=1,expiresAt) {
