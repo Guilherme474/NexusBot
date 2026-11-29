@@ -118,9 +118,17 @@ class ExnovaAssetTests(unittest.IsolatedAsyncioTestCase):
         await self.order(adapter, "USD/COP")
         self.assertEqual([order["active_id"] for order in wire.orders], [99005, 99004])
 
+    async def test_zero_payout_does_not_block_valid_turbo_instrument(self):
+        response = catalog({"USDCOP-OTC": 99011})
+        response["result"]["turbo"]["actives"]["99011"]["option"]["profit"]["commission"] = 100
+        adapter, wire = self.adapter(response)
+        result = await self.order(adapter)
+        self.assertTrue(result["win"])
+        self.assertEqual(wire.orders[0]["active_id"], 99011)
+
     async def test_unknown_otc_does_not_fall_back_to_regular(self):
         adapter, wire = self.adapter(catalog({"USDCOP": 99006}))
-        with self.assertRaisesRegex(RuntimeError, "não disponível"):
+        with self.assertRaisesRegex(RuntimeError, "sem opção Turbo disponível"):
             await self.order(adapter)
         self.assertEqual(wire.orders, [])
 
