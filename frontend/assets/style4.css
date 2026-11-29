@@ -332,3 +332,14 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 #sessionDecisionModal.open{display:flex}
 .session-decision-actions{display:flex;gap:10px;flex-wrap:wrap}
 .session-decision-actions .btn{flex:1;min-width:145px}
+
+/* Grupo de sessões anteriores recolhível e exclusão individual das sessões salvas. */
+#paneSessao .previous-sessions-group{display:block;width:100%;max-width:none;box-sizing:border-box;border:1px solid rgba(0,220,134,.24);border-radius:18px;padding:14px;margin-bottom:12px;background:rgba(0,18,10,.22)}
+#paneSessao .previous-sessions-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}
+#paneSessao .previous-sessions-group>summary::-webkit-details-marker{display:none}
+#paneSessao .previous-sessions-group>summary:after{content:'⌄';color:#00dc86;font-size:20px;margin-left:8px}
+#paneSessao .previous-sessions-group[open]>summary:after{content:'⌃'}
+#paneSessao .previous-sessions-content{display:flex;flex-direction:column;gap:10px;margin-top:14px;width:100%}
+#paneSessao .previous-sessions-content .session-archive{width:100%;max-width:none;margin:0}
+#paneSessao .session-archive-content{display:flex;flex-direction:column;gap:10px}
+#paneSessao .session-delete-btn{align-self:flex-end;border:1px solid rgba(255,65,105,.38);border-radius:10px;background:rgba(255,65,105,.08);color:#ff527c;font-weight:700;font-size:11px;padding:9px 13px;min-height:36px}
