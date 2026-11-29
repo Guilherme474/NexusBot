@@ -183,19 +183,43 @@ class Adapter:
             "IQ_PAYOUT_UNAVAILABLE asset=%s product=turbo candidates=%s",code,diagnostics)
         return 0.0
 
+    def _refresh_binary_catalog_sync(self):
+        # Execution must resolve the broker instrument independently of payout.
+        # get_all_profit refreshes the SDK init/catalog response, but its returned
+        # percentages are intentionally ignored here.
+        with _IQ_API_LOCK:
+            api=self.api
+            if api is None:
+                raise RuntimeError("Sessão IQ Option indisponível")
+            try:
+                api.get_all_profit()
+            except Exception as exc:
+                # A cached live init response may still be usable even when the
+                # payout endpoint is unavailable. Never turn payout into a gate.
+                logging.getLogger("nexus.iqoption").warning(
+                    "IQ_CATALOG_REFRESH_PAYOUT_UNAVAILABLE error=%s",exc)
+            if api is not self.api:
+                raise RuntimeError("Sessão IQ Option mudou durante a atualização do catálogo")
+            self._sync_binary_assets()
+            if not self._binary_catalog.get("turbo"):
+                raise RuntimeError("Catálogo Turbo da IQ Option indisponível para validar o ativo M1/M5")
+
     def _resolve_binary_asset(self,asset:str,expiration:int):
-        code=self._asset_code(asset)
-        quote=self._binary_quotes.get(code)
-        if quote is None:
-            raise RuntimeError(f"Ativo {asset} não suportado ou sem payout Binária confirmado para M1/M5")
-        api,connection,mode,resolved,active_id=quote
-        if api is not self.api or connection is not getattr(self.api,"api",None) or mode!=self.mode:
-            raise RuntimeError("Sessão da corretora mudou após a consulta do payout; aguarde o próximo sinal")
         if int(expiration) not in (1,5):
-            raise RuntimeError("Payout Binária consultado apenas para expiração M1/M5")
-        if self.api.get_all_ACTIVES_OPCODE().get(resolved)!=active_id:
-            raise RuntimeError("Identificador do ativo mudou após a consulta do payout; aguarde o próximo sinal")
-        return self._resolve_asset(resolved)
+            raise RuntimeError(f"Expiração M{expiration} não validada na IQ Option")
+        code=self._asset_code(asset)
+        actives=self.api.get_all_ACTIVES_OPCODE()
+        for candidate in self._binary_candidates(code):
+            item=self._binary_catalog.get("turbo",{}).get(candidate)
+            if not item:
+                continue
+            active_id,entry=item
+            if entry.get("enabled") is False or entry.get("is_suspended") is True:
+                continue
+            if actives.get(candidate)!=active_id:
+                continue
+            return self._resolve_asset(candidate)
+        raise RuntimeError(f"Ativo {asset} não disponível no catálogo Turbo da IQ Option para M{expiration}")
 
     def _resolve_asset(self,asset:str):
         code=self._asset_code(asset)
@@ -240,7 +264,11 @@ class Adapter:
                 self.mode=mode
             kind=str(operation_type).lower()
             if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
-            asset=self._resolve_asset(asset) if "digital" in kind else self._resolve_binary_asset(asset,expiration)
+            if "digital" in kind:
+                asset=self._resolve_asset(asset)
+            else:
+                await asyncio.to_thread(self._refresh_binary_catalog_sync)
+                asset=self._resolve_binary_asset(asset,expiration)
             # From this point the broker request may reach IQ Option. If the
             # transport fails, keep the operation blocked until it is checked.
             self._trace("PREPARANDO_ENVIO",asset=asset,direction=direction,amount=amount,
