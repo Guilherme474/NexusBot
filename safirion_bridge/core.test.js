@@ -66,6 +66,13 @@ test('OTC binary expiry is resolved from binary instruments, not turbo-only data
  const quote=await bridge.payout(A,'EURUSD-OTC','Binária',1,NOW/1000+60);
  assert.equal(quote.payout,.8);assert.equal(quote.expires_at,NOW/1000+60);
 });
+test('digital and blitz use their own Safirion product APIs',async t=>{
+ const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const digital=await bridge.payout(A,'EURUSD-OTC','Digital',1,NOW/1000+60);
+ const blitz=await bridge.payout(A,'EURUSD-OTC','Blitz',1,NOW/1000+60);
+ assert.equal(digital.payout,.8);assert.equal(blitz.payout,.8);
+ assert.equal(digital.operation_type,'digital');assert.equal(blitz.operation_type,'blitz');
+});
 
 test('concurrent account switches cannot change pending order ownership',async t=>{
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});bridge.account(A).busy=true;
