@@ -10,7 +10,7 @@ let historyRenderKey='';
 let historyRenderMode='';
 let historyArchiveDateFilter='';
 function historyDateIso(value){
-  const m=String(value||'').match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+  const m=String(value||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if(m)return `${m[3]}-${m[2]}-${m[1]}`;
   const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';
 }
@@ -29,7 +29,7 @@ function renderTabs(force=false){
   }
   const liveTrades=Array.isArray(cloudStatus?.history)?cloudStatus.history:[];
   const archived=Array.isArray(cloudSessions)?cloudSessions:[];
-  const key='real|'+[cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,liveTrades.length,liveTrades.map(x=>x.id).join(',')].join(':')+'|'+archived.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')+'|'+historyArchiveDateFilter;
+  const key='real|'+[cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,liveTrades.length,liveTrades.map(x=>[x.id,x.result,x.profit,x.ts].join('~')).join(',')].join(':')+'|'+archived.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')+'|'+historyArchiveDateFilter;
   if(!force&&key===historyRenderKey)return;
   const archiveOpen=!!body.querySelector('.saved-history')?.open;
   historyRenderKey=key;
