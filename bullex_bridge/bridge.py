@@ -64,28 +64,31 @@ def normalize(asset):
     return str(asset).upper().replace("/", "").replace(" ", "")
 
 
-def sync_assets(product="turbo"):
+def sync_assets(product=None):
     catalog = api.get_all_init()["result"]
     actives = api.get_all_ACTIVES_OPCODE()
     profits = {}
     # Match the exact product used by the order method. api.buy() places
     # Turbo orders; digital orders use their own digital instrument catalog.
-    section = catalog.get(product, {})
-    entries = section.get("actives", {}) if isinstance(section, dict) else {}
-    for raw_id, entry in entries.items() if isinstance(entries, dict) else ():
-        if not isinstance(entry, dict):
-            continue
-        code = normalize(entry.get("name", "").split(".", 1)[-1])
-        try:
-            active_id = int(raw_id)
-        except (TypeError, ValueError):
-            continue
-        if not code or active_id <= 0 or entry.get("enabled") is False or entry.get("is_suspended") is True:
-            continue
-        actives[code] = active_id
-        commission = entry.get("option", {}).get("profit", {}).get("commission")
-        if commission is not None:
-            profits[code] = max(0.0, (100 - float(commission)) / 100)
+    products = (product,) if product else ("binary", "turbo", "digital")
+    for product_name in products:
+        section = catalog.get(product_name, {})
+        entries = section.get("actives", {}) if isinstance(section, dict) else {}
+        for raw_id, entry in (entries.items() if isinstance(entries, dict) else ()):
+            if not isinstance(entry, dict):
+                continue
+            code = normalize(entry.get("name", "").split(".", 1)[-1])
+            try:
+                active_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if not code or active_id <= 0 or entry.get("enabled") is False or entry.get("is_suspended") is True:
+                continue
+            actives[code] = active_id
+            commission = entry.get("option", {}).get("profit", {}).get("commission")
+            if commission is not None:
+                profits[code] = max(0.0, (100 - float(commission)) / 100)
+    
     return profits
 
 
@@ -182,8 +185,8 @@ async def payout(asset: str, operation_type: str = "Binária", expiration: int =
         if "blitz" in kind:
             raise RuntimeError("Bullex: operação Blitz não suportada")
         if "digital" in kind:
-            profits = sync_assets("digital")
-            if code not in profits:
+            sync_assets()
+            if code not in api.get_all_ACTIVES_OPCODE():
                 raise RuntimeError(f"Ativo {code} sem opção Digital disponível na Bullex")
             value = float(api.get_digital_payout(code, seconds=5) or 0)
             value = value / 100 if value > 1 else value
@@ -208,8 +211,8 @@ def execute(body, record):
     digital = "digital" in body.operation_type.lower()
     if "blitz" in body.operation_type.lower():
         raise RuntimeError("Bullex: operação Blitz não suportada")
-    available = sync_assets("digital" if digital else "turbo")
-    if code not in available:
+    available = sync_assets("turbo") if not digital else None
+    if (code not in api.get_all_ACTIVES_OPCODE()) if digital else (code not in available):
         product = "Digital" if digital else "Turbo"
         raise RuntimeError(f"Ativo {code} sem opção {product} disponível na Bullex")
     response = (api.buy_digital_spot(code, body.amount, body.direction, body.expiration)
