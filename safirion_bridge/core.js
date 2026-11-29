@@ -149,8 +149,11 @@ export class Bridge {
       console.warn('[SAFIRION_EXPIRY_UNAVAILABLE]',JSON.stringify({kind,asset:code,requested:expiresAt,offered:offered.slice(0,12)}));
       throw new BridgeError(`Vencimento M${expiration} indisponível para ${code} em ${kind.toUpperCase()} na Safirion`);
     }
-    const payout=Number(instrument.profitPercent())/100;
-    if(!Number.isFinite(payout)||payout<0||payout>1)throw new BridgeError('Payout Safirion retornado em formato inválido');
+    // Payout is informational only. The exact active + instrument expiry
+    // above determine tradability; absent/invalid payout must not block an
+    // already approved NEXUS signal from reaching the broker.
+    const rawPayout=Number(instrument.profitPercent())/100;
+    const payout=Number.isFinite(rawPayout)&&rawPayout>=0&&rawPayout<=1?rawPayout:null;
     return {kind,api,active,instrument,payout,expiresAt:instrument.expiredAt.getTime()};
   }
   async payout(id,asset,type,expiration=1,expiresAt) {
