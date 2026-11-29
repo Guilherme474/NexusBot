@@ -630,13 +630,13 @@ async def _run_signal(item):
     if c.stop_win and state.day_profit>=c.stop_win:
         state.enabled=False
         state.session_status="STOP_WIN"
-        if c.mode=="real": _archive_current_session("STOP_WIN")
+        _archive_current_session("STOP_WIN")
         _persist_config()
         await _push_stop("STOP_WIN")
     elif c.stop_loss and state.day_profit<=-c.stop_loss:
         state.enabled=False
         state.session_status="STOP_LOSS"
-        if c.mode=="real": _archive_current_session("STOP_LOSS")
+        _archive_current_session("STOP_LOSS")
         _persist_config()
         await _push_stop("STOP_LOSS")
 
@@ -874,32 +874,37 @@ async def start(body:StartRequest=StartRequest()):
     except Exception as exc:
         raise HTTPException(503,"Não foi possível reconectar a corretora") from exc
     ensure_worker()
-    if state.config.mode=="real":
-        # Toda ativação REAL consulta o saldo atual da corretora antes de ligar.
-        # Isso atualiza o painel mesmo após operações manuais, sem zerar a sessão,
-        # lucro, recuperação, stops ou histórico quando ela estiver sendo continuada.
-        live_balance=await _broker_balance()
-        if live_balance is None or live_balance < 0:
-            raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+    live_balance=await _broker_balance()
+    if state.config.mode=="real" and (live_balance is None or live_balance < 0):
+        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+    if live_balance is not None and live_balance >= 0:
         state.broker_balance=round(float(live_balance),2)
-        if state.session_status in ("PAUSED","RECOVERY_LIMIT") and state.history:
-            if body.action=="auto":
-                raise HTTPException(409,"SESSION_DECISION_REQUIRED")
-            if body.action=="new":
-                _archive_current_session("ENCERRADA_MANUALMENTE")
-                await _new_real_session_with_live_balance()
-            else:
-                state.session_status="ACTIVE"
-        elif state.session_status in ("STOP_WIN","STOP_LOSS"):
-            if body.action!="new":
-                raise HTTPException(409,"NEW_SESSION_CONFIRMATION_REQUIRED")
-            await _new_real_session_with_live_balance()
-        elif not state.session_id:
-            await _new_real_session_with_live_balance()
+
+    # Every broker/account/mode owns its own session profile. A paused profile
+    # is resumed only after an explicit user decision; a new profile starts clean.
+    resumable=state.session_status in ("PAUSED","RECOVERY_LIMIT") and bool(state.session_id)
+    legacy_paused=bool(state.session_id and state.history and not state.enabled
+                       and state.session_status not in ("STOP_WIN","STOP_LOSS"))
+    if resumable or legacy_paused:
+        if body.action=="auto":
+            raise HTTPException(409,"SESSION_DECISION_REQUIRED")
+        if body.action=="new":
+            _archive_current_session("ENCERRADA_MANUALMENTE")
+            _new_session()
+            if live_balance is not None: state.broker_balance=round(float(live_balance),2)
         else:
             state.session_status="ACTIVE"
+    elif state.session_status in ("STOP_WIN","STOP_LOSS"):
+        if body.action!="new":
+            raise HTTPException(409,"NEW_SESSION_CONFIRMATION_REQUIRED")
+        _archive_current_session(state.session_status)
+        _new_session()
+        if live_balance is not None: state.broker_balance=round(float(live_balance),2)
     elif not state.session_id:
         _new_session()
+        if live_balance is not None: state.broker_balance=round(float(live_balance),2)
+    else:
+        state.session_status="ACTIVE"
     state.enabled=True
     state.status="AGUARDANDO SINAL DO NEXUS"
     state.queue.clear(); state.last_signal=None; state.last_signal_decision=None; state.execution=None
@@ -910,7 +915,7 @@ async def start(body:StartRequest=StartRequest()):
 @router.post("/stop")
 async def stop():
     state.enabled=False; state.queue.clear(); state.status="BOT DESATIVADO"
-    if state.config.mode=="real" and state.session_status=="ACTIVE":
+    if state.session_status=="ACTIVE":
         state.session_status="PAUSED"
     _persist_config()
     return {"ok":True,"enabled":False,"session_status":state.session_status}
