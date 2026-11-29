@@ -933,15 +933,23 @@ def _schedule_panel_balance_refresh():
         state.executor,api,state.broker_account_key,state.session_id,state.broker_balance,state.execution))
 
 @router.get("/state")
-async def get_state():
+async def get_state(session_date: Optional[str]=None):
     _schedule_panel_balance_refresh()
+    if session_date:
+        try:
+            requested_date=datetime.strptime(session_date,"%Y-%m-%d").strftime("%d/%m/%Y")
+        except ValueError as exc:
+            raise HTTPException(422,"Data inválida. Use YYYY-MM-DD") from exc
+        saved_sessions=[item for item in state.sessions if item.get("date")==requested_date]
+    else:
+        saved_sessions=state.sessions[:100]
     return {"enabled":state.enabled,"status":state.status,"config":state.config,"broker":state.broker,"broker_balance":state.broker_balance,
             "day_profit":state.day_profit,"accumulated_loss":state.accumulated_loss,
             "queue":len(state.queue),"queue_items":[{"signal":x["signal"].model_dump(),"target":x["target"]} for x in state.queue[:10]],
             "last_signal":state.last_signal,"last_signal_decision":state.last_signal_decision,
             "execution":state.execution,
             "history":state.history[:100],
-            "sessions":state.sessions[:100],
+            "sessions":saved_sessions,
             "session_id":state.session_id,"session_started_at":state.session_started_at,
             "session_status":state.session_status,
             "post_loss_by_timeframe":state.post_loss_by_timeframe,
