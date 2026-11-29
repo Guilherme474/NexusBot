@@ -100,6 +100,24 @@ class Adapter:
             "EXNOVA_ASSET_RESOLVED asset=%s active_id=%s",code,actives[code])
         return code
 
+    def _refresh_binary_catalog_sync(self):
+        # Refresh the live instrument catalog for execution. The payout values
+        # returned by get_all_profit are deliberately ignored: Nexus Binary has
+        # already approved the signal and payout must not block order placement.
+        api=self.api
+        if api is None:
+            raise RuntimeError("Sessão Exnova indisponível")
+        try:
+            api.get_all_profit()
+        except Exception as exc:
+            logging.getLogger("nexus.exnova").warning(
+                "EXNOVA_CATALOG_REFRESH_PAYOUT_UNAVAILABLE error=%s",exc)
+        if api is not self.api:
+            raise RuntimeError("Sessão Exnova mudou durante a atualização do catálogo")
+        self._sync_binary_assets()
+        if not self._option_catalog.get("turbo",{}).get("actives"):
+            raise RuntimeError("Catálogo Turbo da Exnova indisponível para validar o ativo M1/M5")
+
     def _catalog_product_entry(self,asset,product):
         section=self._option_catalog.get(product,{})
         entries=section.get("actives",{}) if isinstance(section,dict) else {}
@@ -138,8 +156,9 @@ class Adapter:
         if "digital" in kind:
             result=await asyncio.to_thread(self.api.buy_digital_spot,asset,amount,direction,expiration)
         else:
+            await asyncio.to_thread(self._refresh_binary_catalog_sync)
             if not self._catalog_product_entry(asset,"turbo"):
-                raise RuntimeError(f"Ativo {asset} sem opção Turbo confirmada no catálogo da Exnova")
+                raise RuntimeError(f"Ativo {asset} sem opção Turbo disponível no catálogo da Exnova")
             asset=self._resolve_binary_asset(asset)
             result=await asyncio.to_thread(self.api.buy,amount,asset,direction,expiration)
         if not isinstance(result,(tuple,list)) or len(result)<2: raise RuntimeError(f"Resposta inválida Exnova: {result!r}")
