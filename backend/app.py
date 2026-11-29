@@ -186,6 +186,15 @@ async def _reconnect_user(uid):
                 if state.executor is None or not getattr(state.executor,"email",None):
                     raise RuntimeError("Corretora sem credenciais salvas")
                 await state.executor.ensure_connected(state.config.mode)
+                saved=_load_credentials(state.broker)
+                if saved:
+                    account_key=_broker_account_key(state.broker,saved["email"],state.config.mode)
+                    if state.broker_account_key!=account_key:
+                        state.broker_balance=None
+                    state.broker_account_key=account_key
+                    if state.config.mode=="real":
+                        state.broker_balance=await _read_fresh_broker_balance(state.executor,state.broker,state.config.mode)
+                    _persist_config()
                 ensure_worker()
         except Exception:
             state.status="RECONEXÃO FALHOU • confira a corretora"
