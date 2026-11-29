@@ -36,7 +36,7 @@ function renderTabs(force=false){
   const isToday=historyArchiveDateFilter===historyTodayIso();
   const liveTrades=modo==='real'?(Array.isArray(cloudStatus?.history)?cloudStatus.history:[]):(Array.isArray(ct.trades)?ct.trades:[]);
   const archived=Array.isArray(cloudSessions)?cloudSessions:[];
-  const filtered=archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter);
+  const filtered=archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter&&s.saved!==false);
   const key=[modo,historyArchiveDateFilter,cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,
     liveTrades.map(x=>[x.id,x.result||x.status,x.profit,x.ts].join('~')).join(','),
     filtered.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')].join('::');
@@ -73,3 +73,31 @@ function renderTabs(force=false){
 function renderNotice(){const n=$('modeNotice'),linhas=[];let cls='notice';if(avisoBot){cls='notice warning';linhas.push(`<b>${avisoBot}</b>`);}n.style.display=linhas.length?'block':'none';n.className=cls;n.innerHTML=linhas.join('<br>');}
 function renderSourceStatus(){const el=document.querySelector('.source-status');if(!el)return;const ligado=!!cloudStatus?.enabled;el.textContent=ligado?'BOT ATIVO':'BOT INATIVO';el.classList.toggle('off',!ligado);}
 function renderTudo(){syncSignalMarket();syncEntryMode();syncStopModes();syncRecoveryLevel();syncMaxRecoveryCycles();syncPostLossMode();syncSignalTimeframe();const initialBalance=$('initialBalance'),initialBalanceHint=$('initialBalanceHint'),initialBalanceLabel=$('initialBalanceLabel');if(initialBalanceLabel)initialBalanceLabel.textContent=modo==='real'?'Saldo Real':'Saldo inicial';if(initialBalance){initialBalance.disabled=modo==='real';initialBalance.title=modo==='real'?'Saldo atualizado automaticamente ao iniciar o bot.':'';if(modo==='real')initialBalance.value='';}if(initialBalanceHint)initialBalanceHint.textContent=modo==='real'?'Saldo atualizado automaticamente ao iniciar o bot':'Informe o valor inicial da banca';const sourceMode=$('sourceMode');if(sourceMode)sourceMode.textContent=modo==='real'?'REAL':'DEMO';renderConexao();renderBanner();renderSourceStatus();renderSinal();renderVeredito();renderSessao();renderTabs();renderNotice();}
+
+
+let pendingSessionPromptId=null;
+function syncPendingSessionPrompt(){
+  const pending=(Array.isArray(cloudSessions)?cloudSessions:[]).find(s=>s&&s.saved===false&&['STOP_WIN','STOP_LOSS'].includes(String(s.status||'')));
+  if(!pending)return;
+  pendingSessionPromptId=String(pending.id||'');
+  const modal=$('sessionDecisionModal');
+  const status=$('sessionDecisionStatus');
+  const profit=$('sessionDecisionProfit');
+  if(status)status.textContent=pending.status==='STOP_WIN'?'STOP WIN ATINGIDO':'STOP LOSS ATINGIDO';
+  if(profit)profit.textContent=(Number(pending.profit)>0?'+':'')+brl(Number(pending.profit||0));
+  if(modal){modal.classList.add('open');modal.setAttribute('aria-hidden','false');}
+}
+async function decideSessionArchive(action){
+  const id=pendingSessionPromptId;if(!id)return;
+  const saveBtn=$('saveSessionArchiveBtn'),deleteBtn=$('deleteSessionArchiveBtn');
+  if(saveBtn)saveBtn.disabled=true;if(deleteBtn)deleteBtn.disabled=true;
+  try{
+    if(action==='save')await adapterFetch('/api/session/'+encodeURIComponent(id)+'/save',{method:'POST',timeout:7000});
+    else await adapterFetch('/api/session/'+encodeURIComponent(id),{method:'DELETE',timeout:7000});
+    pendingSessionPromptId=null;
+    const modal=$('sessionDecisionModal');if(modal){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
+    await syncCloudBotState();
+    renderTabs(true);
+  }catch(e){alert('Não foi possível '+(action==='save'?'salvar':'excluir')+' a sessão: '+(e?.message||e));}
+  finally{if(saveBtn)saveBtn.disabled=false;if(deleteBtn)deleteBtn.disabled=false;}
+}
