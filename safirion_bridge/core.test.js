@@ -19,7 +19,7 @@ function setup(t,{badMode=false,profit=18}={}) {
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=>[{id:bid,type:badMode?'real':'demo',isMargin:false,amount:100,userId:uid}]}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
-      binaryOptions:async()=>({getActives:()=>[active],buy:(i,d,amount,balance)=>place(amount,d,balance)}),
+      binaryOptions:async()=>({getActives:()=>[{...active,instruments:async()=>({getAvailableForBuyAt:()=>[{expiredAt:new Date(NOW+900000),profitPercent:()=>80}]})}],buy:(i,d,amount,balance)=>place(amount,d,balance)}),
       turboOptions:async()=>({getActives:()=>[active],buy:(i,d,amount,balance)=>place(amount,d,balance)}),
       digitalOptions:async()=>({getUnderlyingsAvailableForTradingAt:()=>[active],buySpotStrike:(i,d,amount,balance)=>place(amount,d,balance)}),
       blitzOptions:async()=>({getActives:()=>[{...active,expirationTimes:[60,300]}],buy:(a,d,seconds,amount,balance)=>place(amount,d,balance)})};
