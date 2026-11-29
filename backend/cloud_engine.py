@@ -1,4 +1,4 @@
-import asyncio, os, time, uuid, json, logging, hashlib, hmac, math
+import asyncio, os, time, uuid, json, logging, hashlib, hmac
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -473,11 +473,6 @@ async def _run_signal(item):
         payout=0.0
     state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-    if payout*100<c.min_payout:
-        state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
-        state.execution=None
-        _persist_config()
-        return
     balance_before=await _broker_balance()
     value=await _entry_amount(payout); legs=[]; result=None
     for level in range(c.gale_level+1):
@@ -497,7 +492,6 @@ async def _run_signal(item):
         if state.broker=="Safirion":
             duration=300 if s.expiry=="M5" else 60
             broker_args["expires_at"]=int(_target(s.time)+1)+duration*(level+1)
-            broker_args["min_payout"]=c.min_payout/100
         result=await state.executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
             expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType, **broker_args)
