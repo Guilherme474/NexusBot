@@ -74,7 +74,7 @@ class Adapter:
         if not isinstance(catalog,dict): return
         self._option_catalog=catalog
         actives=self.api.get_all_ACTIVES_OPCODE()
-        for kind in ("binary","turbo","digital"):
+        for kind in ("binary","turbo"):
             section=catalog.get(kind)
             if not isinstance(section,dict): continue
             entries=section.get("actives")
@@ -102,7 +102,7 @@ class Adapter:
     def _catalog_product_entry(self,asset,product):
         section=self._option_catalog.get(product,{})
         entries=section.get("actives",{}) if isinstance(section,dict) else {}
-        for raw_id,entry in entries.items() if isinstance(entries,dict) else ():
+        for raw_id,entry in (entries.items() if isinstance(entries,dict) else ()):
             if not isinstance(entry,dict): continue
             name=entry.get("name")
             if isinstance(name,str) and self._asset(name.split(".",1)[-1])==asset:
