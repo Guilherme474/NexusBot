@@ -469,7 +469,7 @@ async def _run_signal(item):
         _persist_config()
         log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
         broker_args={}
-        if state.broker=="Safirion":
+        if state.broker in ("Safirion","Avalon","Polarium","Shiver Broker","Broker 10"):
             duration=300 if s.expiry=="M5" else 60
             broker_args["expires_at"]=int(_target(s.time)+1)+duration*(level+1)
             broker_args["min_payout"]=c.min_payout/100
