@@ -28,6 +28,7 @@ async function readCloudBotState(){
     if(typeof hidratarContaCloud==='function')hidratarContaCloud(s);
     cloudStatus=s;
     cloudSessions=Array.isArray(s?.sessions)?s.sessions:[];
+    if(typeof syncPendingSessionPrompt==='function')syncPendingSessionPrompt();
     autoRealArmado=s?.config?.mode==='real'&&!!s.enabled;
     autoDemoAtivo=s?.config?.mode!=='real'&&!!s.enabled;
     const d=s?.last_signal_decision||{};
