@@ -450,6 +450,7 @@ html[data-theme="light"] :is(.verdict.wait,.notice,.notice.demo-note,.status-pil
     </div>
     <section class="session-history">
       <div class="section-line"><div class="card-title">HISTÓRICO</div><span class="status-pill real" id="historyCount">0 entradas</span></div>
+      <div class="history-date-filter"><label for="historyArchiveDate">SELECIONAR DATA</label><div class="history-date-controls"><input id="historyArchiveDate" type="date" value="" onchange="setHistoryArchiveDate(this.value)"></div></div>
       <div id="tabBody"></div>
     </section>
     <div id="spark" hidden></div><div id="kvBox" hidden></div>
