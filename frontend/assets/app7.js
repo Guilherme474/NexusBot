@@ -51,13 +51,13 @@ function renderTabs(force=false){
       const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,filtered.length-i);
       const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
       const sessionKey=String(s.id||s.date+'-'+n);
-      return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div></details>`;
+      return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
     }).join('');
     const currentHtml=`<section class="history-live">
       <div class="history-block-head"><div><div class="card-title">SESSÃO ATUAL</div><small>Operações da sessão em andamento</small></div><span class="status-pill real">${liveStatus}</span></div>
       <div class="history">${visibleTrades.length?visibleTrades.map(itemTrade).join(''):'<div class="empty">Nenhuma operação registrada na sessão atual.</div>'}</div>
     </section>`;
-    body.innerHTML=(archivedHtml?'<section class="history-live"><div class="history-block-head"><div><div class="card-title">SESSÕES ANTERIORES DE HOJE</div><small>Resultados preservados ao iniciar novas sessões</small></div><span class="status-pill real">'+filtered.length+' sessões</span></div>'+archivedHtml+'</section>':'')+currentHtml;
+    body.innerHTML=(archivedHtml?'<details class="previous-sessions-group"><summary><div><div class="card-title">SESSÕES ANTERIORES DE HOJE</div><small>Resultados preservados ao iniciar novas sessões</small></div><span class="status-pill real">'+filtered.length+' sessões</span></summary><div class="previous-sessions-content">'+archivedHtml+'</div></details>':'')+currentHtml;
     return;
   }
   const groups={};
@@ -66,7 +66,7 @@ function renderTabs(force=false){
     const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,list.length-i);
     const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
     const sessionKey=String(s.id||date+'-'+n);
-    return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div></details>`;
+    return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
   }).join('')}</div>`).join('');
   body.innerHTML=savedHtml||'<div class="empty">Nenhuma sessão salva nesta data.</div>';
 }
@@ -100,4 +100,15 @@ async function decideSessionArchive(action){
     renderTabs(true);
   }catch(e){alert('Não foi possível '+(action==='save'?'salvar':'excluir')+' a sessão: '+(e?.message||e));}
   finally{if(saveBtn)saveBtn.disabled=false;if(deleteBtn)deleteBtn.disabled=false;}
+}
+
+async function deleteSavedSession(sessionId,event){
+  if(event){event.preventDefault();event.stopPropagation();}
+  if(!sessionId||!confirm('Excluir definitivamente esta sessão e suas operações do histórico?'))return;
+  try{
+    await adapterFetch('/api/session/'+encodeURIComponent(sessionId),{method:'DELETE',timeout:7000});
+    await syncCloudBotState();
+    historyRenderKey='';
+    renderTabs(true);
+  }catch(e){alert('Não foi possível excluir a sessão: '+(e?.message||e));}
 }
