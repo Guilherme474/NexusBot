@@ -46,14 +46,14 @@ async function body(req) {
   let text='';for await(const chunk of req){text+=chunk;if(text.length>8192)throw new BridgeError('Requisição muito grande',413);}
   try{return JSON.parse(text);}catch{throw new BridgeError('JSON inválido',400);}
 }
-function dispatch(bridge,id,action,requestId,url,req) {
-  if(action==='connect'&&req.method==='POST')return bridge.connect(id,body(req));
+async function dispatch(bridge,id,action,requestId,url,req) {
+  if(action==='connect'&&req.method==='POST')return bridge.connect(id,await body(req));
   if(action==='disconnect'&&req.method==='POST')return bridge.disconnect(id);
   if(action==='status'&&req.method==='GET')return bridge.status(id);
   if(action==='balance'&&req.method==='GET')return bridge.balance(id);
   if(action==='payout'&&req.method==='GET')return bridge.payout(id,url.searchParams.get('asset'),url.searchParams.get('operation_type'));
   if(action==='order'&&requestId&&req.method==='GET')return bridge.orderStatus(id,requestId);
-  if(action==='order'&&!requestId&&req.method==='POST')return body(req).then(payload=>bridge.order(id,payload));
+  if(action==='order'&&!requestId&&req.method==='POST')return bridge.order(id,await body(req));
   throw new BridgeError('Método não permitido',405);
 }
 http.createServer(async(req,res)=>{
