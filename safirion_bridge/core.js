@@ -67,6 +67,16 @@ export class Bridge {
     if(a.busy)throw new BridgeError('Aguarde a operação Safirion atual',409);
     a.busy=true;let candidate=null,expired=false,stage='sdk_create';
     try {
+      // A Safirion account accepts one authenticated SDK session per login.
+      // Close the previous mode before opening the next one; otherwise a DEMO
+      // session can remain active and make the REAL login fail as "session active".
+      // The selected balance is still verified below against the requested mode.
+      if(a.sdk) {
+        const previous=a.sdk;
+        a.sdk=null;a.connected=false;a.balance=null;a.positions=null;
+        await bounded(Promise.resolve().then(()=>previous.shutdown()),5000,
+          'A sessão Safirion anterior não foi encerrada; a troca de conta foi cancelada');
+      }
       const creation=this.factory(b.email,b.password).then(sdk=>{candidate=sdk;if(expired){void sdk.shutdown().catch(()=>{});throw new BridgeError('Conexão expirada');}return sdk;});
       const sdk=await bounded(creation,35000,'Conexão Safirion não confirmada; confira login e verificações da conta');
       stage='balances';
