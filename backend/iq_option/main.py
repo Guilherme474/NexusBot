@@ -173,7 +173,7 @@ class Adapter:
                                     "active_id":active_id,"available":available}
             # stable_api.buy uses turbo for the Bot's M1/M5 entries. A binary
             # (long expiry) payout must not authorize a turbo order.
-            if catalog_entry and available and math.isfinite(payout) and 0<payout<=1:
+            if catalog_entry and available and math.isfinite(payout) and 0<=payout<=1:
                 self._binary_quotes[code]=(self.api,getattr(self.api,"api",None),self.mode,candidate,active_id)
                 logging.getLogger("nexus.iqoption").warning(
                     "IQ_PAYOUT asset=%s resolved=%s active_id=%s product=turbo payout=%.4f",
