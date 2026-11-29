@@ -460,7 +460,13 @@ async def _run_signal(item):
     state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
     _persist_config()
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-    payout=await state.executor.payout(s.pair,s.operationType)
+    if state.broker=="Safirion":
+        expiry_minutes=5 if s.expiry=="M5" else 1
+        expiry_seconds=expiry_minutes*60
+        signal_expires_at=int(_target(s.time)+1)+expiry_seconds
+        payout=await state.executor.payout(s.pair,s.operationType,expiry_minutes,signal_expires_at)
+    else:
+        payout=await state.executor.payout(s.pair,s.operationType)
     state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
