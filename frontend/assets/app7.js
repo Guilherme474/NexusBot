@@ -30,6 +30,7 @@ async function setHistoryArchiveDate(value){
   renderTabs(true);
 }
 function renderTabs(force=false){
+  const picker=$('historyArchiveDate');if(picker&&picker.value!==historyArchiveDateFilter)picker.value=historyArchiveDateFilter;
   const ct=conta(),body=$('tabBody');
   if(historyRenderMode!==modo){historyRenderMode=modo;historyRenderKey='';force=true;}
   const isToday=historyArchiveDateFilter===historyTodayIso();
