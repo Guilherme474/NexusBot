@@ -10,13 +10,19 @@ function setup(t,{badMode=false,profit=18}={}) {
   const calls=[];
   const factory=async email=>{
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
+    const instrument={expiredAt:new Date(NOW+60000),profitPercent:()=>80};
+    const active={id:1,activeId:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,
+      instruments:async()=>({getAvailableForBuyAt:()=>[instrument]})};
+    const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
+      const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return Promise.resolve(order);};
     const sdk={shutdown:async()=>{},currentTime:()=>new Date(NOW),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=>[{id:bid,type:badMode?'real':'demo',isMargin:false,amount:100,userId:uid}]}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
-      turboOptions:async()=>({getActives:()=>[{id:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,instruments:async()=>({getAvailableForBuyAt:()=>[{expiredAt:new Date(NOW+60000),profitPercent:()=>80}]})}],
-        buy:async(i,d,amount,balance)=>{calls.push({email,amount,balance:balance.id,direction:d});const order={id:123,activeId:1,price:amount};
-          const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return order;}})};
+      binaryOptions:async()=>({getActives:()=>[active],buy:(i,d,amount,balance)=>place(amount,d,balance)}),
+      turboOptions:async()=>({getActives:()=>[active],buy:(i,d,amount,balance)=>place(amount,d,balance)}),
+      digitalOptions:async()=>({getUnderlyingsAvailableForTradingAt:()=>[active],buySpotStrike:(i,d,amount,balance)=>place(amount,d,balance)}),
+      blitzOptions:async()=>({getActives:()=>[{...active,expirationTimes:[60,300]}],buy:(a,d,seconds,amount,balance)=>place(amount,d,balance)})};
     return sdk;
   };
   const bridge=new Bridge(factory,{directory,now:()=>NOW,pollMs:1});
@@ -50,9 +56,17 @@ test('result cannot belong to another account/order; refund is zero net',()=>{
  assert.equal(netResult({...p,closeProfit:0},o,11).profit,-10);
  assert.throws(()=>netResult({...p,invest:12},o,11),/incompatível/);
 });
-test('decimal stakes accepted; malformed or non-binary orders rejected',()=>{
- validateOrder({...order(),amount:2.3});assert.throws(()=>validateOrder({...order(),amount:NaN}));assert.throws(()=>validateOrder({...order(),operation_type:'Digital'}));
+test('binary, digital, turbo and blitz product names are accepted; unknown products are rejected',()=>{
+ for(const operation_type of ['Binária','Digital','Turbo','Blitz']) validateOrder({...order(),operation_type,min_payout:0});
+ validateOrder({...order(),amount:2.3});assert.throws(()=>validateOrder({...order(),amount:NaN}));
+ assert.throws(()=>validateOrder({...order(),operation_type:'CFD'}));
 });
+test('OTC binary expiry is resolved from binary instruments, not turbo-only data',async t=>{
+ const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const quote=await bridge.payout(A,'EURUSD-OTC','Binária',1,NOW/1000+60);
+ assert.equal(quote.payout,.8);assert.equal(quote.expires_at,NOW/1000+60);
+});
+
 test('concurrent account switches cannot change pending order ownership',async t=>{
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});bridge.account(A).busy=true;
  await assert.rejects(bridge.connect(A,{email:'b',password:'test',mode:'demo'}),/Aguarde/);await assert.rejects(bridge.disconnect(A),/Aguarde/);
