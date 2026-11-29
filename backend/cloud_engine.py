@@ -299,7 +299,7 @@ def _blocked(s:Signal):
 def _session_date(ts=None):
     return datetime.fromtimestamp(ts or time.time(), ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")
 
-def _archive_current_session(reason):
+def _archive_current_session(reason, saved=True):
     uncertain=state.execution if state.execution and state.execution.get("stage") in ("ENVIANDO_ORDEM","ORDEM_RESULTADO") else None
     if not state.history and not uncertain:
         return
@@ -310,7 +310,7 @@ def _archive_current_session(reason):
     state.sessions.insert(0,{
         "id":sid,"date":_session_date(state.session_started_at),"number":same_day+1,
         "started_at":state.session_started_at,"ended_at":time.time(),"status":reason,
-        "profit":state.day_profit,"trades":list(state.history),
+        "profit":state.day_profit,"trades":list(state.history),"saved":bool(saved),
         "unconfirmed_execution":uncertain
     })
     state.sessions=state.sessions[:500]
@@ -626,13 +626,13 @@ async def _run_signal(item):
     if c.stop_win and state.day_profit>=c.stop_win:
         state.enabled=False
         state.session_status="STOP_WIN"
-        _archive_current_session("STOP_WIN")
+        _archive_current_session("STOP_WIN", saved=False)
         _persist_config()
         await _push_stop("STOP_WIN")
     elif c.stop_loss and state.day_profit<=-c.stop_loss:
         state.enabled=False
         state.session_status="STOP_LOSS"
-        _archive_current_session("STOP_LOSS")
+        _archive_current_session("STOP_LOSS", saved=False)
         _persist_config()
         await _push_stop("STOP_LOSS")
 
@@ -885,7 +885,6 @@ async def start(body:StartRequest=StartRequest()):
         if body.action=="auto":
             raise HTTPException(409,"SESSION_DECISION_REQUIRED")
         if body.action=="new":
-            _archive_current_session("ENCERRADA_MANUALMENTE")
             _new_session()
             if live_balance is not None: state.broker_balance=round(float(live_balance),2)
         else:
@@ -893,7 +892,6 @@ async def start(body:StartRequest=StartRequest()):
     elif state.session_status in ("STOP_WIN","STOP_LOSS"):
         if body.action!="new":
             raise HTTPException(409,"NEW_SESSION_CONFIRMATION_REQUIRED")
-        _archive_current_session(state.session_status)
         _new_session()
         if live_balance is not None: state.broker_balance=round(float(live_balance),2)
     elif not state.session_id:
@@ -907,6 +905,24 @@ async def start(body:StartRequest=StartRequest()):
     _persist_config()
     log.warning("BOT_STARTED mode=%s market=%s timeframe=%s session=%s",state.config.mode,state.config.market,state.config.timeframe,state.session_id)
     return {"ok":True,"enabled":True,"session_status":state.session_status,"session_id":state.session_id}
+
+
+
+@router.post("/session/{session_id}/save")
+def save_archived_session(session_id:str):
+    item=next((x for x in state.sessions if str(x.get("id"))==session_id),None)
+    if item is None: raise HTTPException(404,"Sessão não encontrada")
+    item["saved"]=True
+    _persist_config()
+    return {"ok":True,"session_id":session_id}
+
+@router.delete("/session/{session_id}")
+def delete_archived_session(session_id:str):
+    before=len(state.sessions)
+    state.sessions=[x for x in state.sessions if str(x.get("id"))!=session_id]
+    if len(state.sessions)==before: raise HTTPException(404,"Sessão não encontrada")
+    _persist_config()
+    return {"ok":True,"session_id":session_id}
 
 @router.post("/stop")
 async def stop():
@@ -923,7 +939,6 @@ async def reset_demo_session():
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
     state.enabled=False
-    _archive_current_session("ORDEM_INDETERMINADA" if _uncertain_execution() else "ENCERRADA_MANUALMENTE")
     _new_session()
     state.session_status="IDLE"
     state.status="BOT DESATIVADO"
