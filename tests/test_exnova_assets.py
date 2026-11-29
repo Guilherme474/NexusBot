@@ -123,9 +123,18 @@ class ExnovaAssetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_otc_does_not_fall_back_to_regular(self):
         adapter, wire = self.adapter(catalog({"USDCOP": 99006}))
-        self.assertEqual(await adapter.payout("USD/COP-OTC"), 0)
+        with self.assertRaisesRegex(RuntimeError, "sem opção Turbo"):
+            await adapter.payout("USD/COP-OTC")
         with self.assertRaisesRegex(RuntimeError, "não disponível"):
             await self.order(adapter)
+        self.assertEqual(wire.orders, [])
+
+    async def test_unsupported_expiry_is_rejected_before_payout_or_order(self):
+        adapter, wire = self.adapter(catalog({"USDCOP-OTC": 99007}))
+        with self.assertRaisesRegex(RuntimeError, "Expiração M3"):
+            await adapter.payout("USD/COP-OTC", expiration=3)
+        with self.assertRaisesRegex(RuntimeError, "Expiração M3"):
+            await adapter.order_and_result("demo", "USD/COP-OTC", "call", 2, 3)
         self.assertEqual(wire.orders, [])
 
     async def test_broker_rejection_is_not_retried(self):
