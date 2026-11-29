@@ -20,7 +20,7 @@ function syncCloudBotState(){
 }
 async function readCloudBotState(){
   try{
-    const archiveDate=String(globalThis.NEXUS_BOT_HISTORY_DATE||'');
+    const dateParts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const datePart=t=>dateParts.find(x=>x.type===t)?.value||'';const todayIso=datePart('year')+'-'+datePart('month')+'-'+datePart('day');const archiveDate=String(globalThis.NEXUS_BOT_HISTORY_DATE||todayIso);
     const statePath=archiveDate?('/api/state?session_date='+encodeURIComponent(archiveDate)):'/api/state';
     const s=await adapterFetch(statePath,{timeout:5000});
     if(typeof hidratarContaCloud==='function')hidratarContaCloud(s);
