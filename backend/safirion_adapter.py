@@ -123,10 +123,12 @@ class Adapter:
         return {"broker": "SAFIRION", "connected": self.connected, "mode": self.mode,
                 "last_error": self.last_error, "last_ok": self.last_ok or None}
 
-    async def payout(self, asset, operation_type="Binária"):
+    async def payout(self, asset, operation_type="Binária", expiration=1, expires_at=None):
         await self.ensure_connected(self.mode)
-        data = await asyncio.to_thread(self.api.call, "GET", "/payout",
-            params={"asset": asset, "operation_type": operation_type})
+        params={"asset": asset, "operation_type": operation_type, "expiration": int(expiration)}
+        if expires_at is not None:
+            params["expires_at"] = int(expires_at)
+        data = await asyncio.to_thread(self.api.call, "GET", "/payout", params=params)
         payout = float(data["payout"])
         if not math.isfinite(payout) or not 0 < payout <= 1:
             raise RuntimeError("Payout Safirion indisponível")
