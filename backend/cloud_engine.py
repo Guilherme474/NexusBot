@@ -1,4 +1,4 @@
-import asyncio, os, time, uuid, json, logging, hashlib, hmac
+import asyncio, os, time, uuid, json, logging, hashlib, hmac, math
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -460,13 +460,24 @@ async def _run_signal(item):
     state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
     _persist_config()
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    expiry_minutes=5 if s.expiry=="M5" else 1
+    expiry_seconds=expiry_minutes*60
+    signal_expires_at=int(_target(s.time)+1)+expiry_seconds
     if state.broker=="Safirion":
-        expiry_minutes=5 if s.expiry=="M5" else 1
-        expiry_seconds=expiry_minutes*60
-        signal_expires_at=int(_target(s.time)+1)+expiry_seconds
         payout=await state.executor.payout(s.pair,s.operationType,expiry_minutes,signal_expires_at)
     else:
-        payout=await state.executor.payout(s.pair,s.operationType)
+        payout=await state.executor.payout(s.pair,s.operationType,expiry_minutes)
+    try:
+        payout=float(payout)
+    except (TypeError,ValueError):
+        payout=0.0
+    if not math.isfinite(payout) or payout<=0:
+        state.status=f"SINAL BLOQUEADO • {s.pair} sem payout/expiração disponível para {s.expiry} na {state.broker}"
+        state.execution=None
+        log.warning("SIGNAL_BLOCKED_UNAVAILABLE broker=%s asset=%s market=%s operation=%s expiry=%s payout=%s",
+                    state.broker,s.pair,s.market,s.operationType,s.expiry,payout)
+        _persist_config()
+        return
     state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
