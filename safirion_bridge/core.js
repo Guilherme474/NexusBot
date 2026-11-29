@@ -52,7 +52,7 @@ export class Bridge {
     const fd=openSync(tmp,'r');try{fsyncSync(fd);}finally{closeSync(fd);}renameSync(tmp,path);
   }
   checkReal(mode) { if(mode==='real'&&!this.realEnabled)throw new BridgeError('Modo REAL bloqueado no servidor'); }
-  status(id) { const a=this.account(id);return {broker:'SAFIRION',connected:!!a.connected,ready:!!a.sdk,mode:a.mode,last_error:a.last_error}; }
+  status(id) { const a=this.account(id);return {broker:this.brokerName,connected:!!a.connected,ready:!!a.sdk,mode:a.mode,last_error:a.last_error}; }
   async connect(id,b) {
     const a=this.account(id);this.checkReal(b.mode);
     if(!['demo','real'].includes(b.mode)||typeof b.email!=='string'||!b.email||b.email.length>320||
