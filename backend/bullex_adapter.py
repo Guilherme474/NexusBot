@@ -114,10 +114,13 @@ class Adapter:
         return {"broker": "BULLEX", "connected": self.connected, "ready": self.ready,
                 "mode": self.mode, "last_ok": self.last_ok or None, "last_error": self.last_error}
 
-    async def payout(self, asset, operation_type="Binária"):
+    async def payout(self, asset, operation_type="Binária", expiration=1):
         await self.ensure_connected(self.mode)
+        if int(expiration) not in (1, 5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na Bullex")
         data = await asyncio.to_thread(self.api.call, "GET", "/payout",
-                                       params={"asset": asset, "operation_type": operation_type}, timeout=18)
+                                       params={"asset": asset, "operation_type": operation_type,
+                                               "expiration": int(expiration)}, timeout=18)
         return float(data["payout"])
 
     async def order_and_result(self, mode, asset, direction, amount, expiration, operation_type="Binária"):
