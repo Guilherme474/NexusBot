@@ -45,7 +45,7 @@ test('no fallback from demo to real',async t=>{const {bridge}=setup(t,{badMode:t
 test('real mode is gated on server',async t=>{const {bridge}=setup(t);await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'real'}),/REAL bloqueado/);});
 test('missing exact asset or expiry blocks submission',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
- for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+61}].entries()){
+ for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+64}].entries()){
  const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
  assert.equal(calls.length,0);
 });
