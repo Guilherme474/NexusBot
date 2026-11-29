@@ -22,7 +22,7 @@ export function validateOrder(b) {
   if (!b || !/^[a-f0-9]{32}$/.test(b.request_id||'') || !['demo','real'].includes(b.mode) ||
       !['call','put'].includes(b.direction) || ![1,5].includes(b.expiration) ||
       !Number.isFinite(b.amount) || b.amount<=0 || Math.abs(Math.round(b.amount*100)-b.amount*100)>1e-7 ||
-      !Number.isInteger(b.expires_at) || !Number.isFinite(b.min_payout) || b.min_payout<0 || b.min_payout>1 ||
+      !Number.isInteger(b.expires_at) ||
       typeof b.asset!=='string' || !b.asset || b.asset.length>80 || !normalizeOperationType(b.operation_type))
     throw new BridgeError('Ordem Safirion inválida ou tipo de opção não suportado',422);
 }
@@ -145,7 +145,7 @@ export class Bridge {
       throw new BridgeError(`Vencimento M${expiration} indisponível para ${code} em ${kind.toUpperCase()} na Safirion`);
     }
     const payout=Number(instrument.profitPercent())/100;
-    if(!Number.isFinite(payout)||payout<=0||payout>1)throw new BridgeError('Payout Safirion indisponível para o vencimento solicitado');
+    if(!Number.isFinite(payout)||payout<0||payout>1)throw new BridgeError('Payout Safirion retornado em formato inválido');
     return {kind,api,active,instrument,payout,expiresAt:instrument.expiredAt.getTime()};
   }
   async payout(id,asset,type,expiration=1,expiresAt) {
@@ -182,7 +182,6 @@ export class Bridge {
       const option=await this.resolveOption(a,b.asset,b.operation_type,b.expiration,b.expires_at);
       if(Math.abs(option.expiresAt-b.expires_at*1000)>1500)
         throw new BridgeError('A Safirion não confirmou o vencimento exato solicitado');
-      if(option.payout+1e-9<b.min_payout)throw new BridgeError('Payout Safirion caiu antes da entrada');
       if(this.balance(a.id).balance<b.amount)throw new BridgeError('Saldo Safirion insuficiente');
       const observed=[];listener=p=>{observed.push(p);if(observed.length>100)observed.shift();};
       a.positions.subscribeOnUpdatePosition(listener);
