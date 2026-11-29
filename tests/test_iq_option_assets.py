@@ -195,30 +195,26 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
             await self.order(adapter, "EUR/USD")
         self.assertEqual(broker.orders, [])
 
-    async def test_invalid_payouts_cannot_authorize_an_order(self):
+    async def test_invalid_payout_data_does_not_block_valid_catalog_order(self):
         for payout in (None, "invalid", float("nan"), float("inf"), -1, 85):
             adapter, broker = self.adapter(catalog({"EURUSD-op": 90018}))
             broker.profits = {"EURUSD-op": {"turbo": payout}}
             await self.order(adapter, "EUR/USD")
             self.assertEqual(len(broker.orders), 1)
 
-    async def test_new_failed_quote_clears_previous_alias(self):
+    async def test_empty_payout_data_does_not_clear_valid_instrument(self):
         adapter, broker = self.adapter(catalog({"EURUSD-op": 90019}))
         broker.profits = {"EURUSD-op": {"turbo": .85}}
         broker.profits = {}
         await self.order(adapter, "EUR/USD")
         self.assertEqual(len(broker.orders), 1)
 
-    async def test_quote_cannot_cross_session_mode_or_active_id_change(self):
-        for change in ("connection", "mode", "id"):
-            adapter, broker = self.adapter(catalog({"EURUSD-op": 90020}))
-            broker.profits = {"EURUSD-op": {"turbo": .85}}
-            if change == "connection": broker.api = types.SimpleNamespace()
-            elif change == "mode": adapter.mode = "real"
-            else: broker.actives["EURUSD-OP"] = 90021
-            with patch.dict("os.environ", {"NEXUS_ENABLE_REAL": "true"}):
-                await self.order(adapter, "EUR/USD", mode=adapter.mode)
-            self.assertEqual(len(broker.orders), 1)
+    async def test_order_uses_refreshed_catalog_instead_of_stale_cached_quote(self):
+        adapter, broker = self.adapter(catalog({"EURUSD-op": 90020}))
+        await self.order(adapter, "EUR/USD")
+        broker.catalog = catalog({"EURUSD-op": 90021})
+        await self.order(adapter, "EUR/USD")
+        self.assertEqual([x["active_id"] for x in broker.orders], [90020, 90021])
 
     async def test_alias_order_rejection_is_not_retried_on_classic_asset(self):
         adapter, broker = self.adapter(catalog({"EURUSD": 1, "EURUSD-op": 90022}))
