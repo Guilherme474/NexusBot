@@ -277,3 +277,8 @@ html.nexus-embedded #nexusBotInternalNav{display:none!important}
 html.nexus-embedded body{padding-bottom:0!important}
 
 
+
+#paneConfig .broker-avalon{background:#174c7b;color:#fff;font-size:8px;font-weight:900}
+#paneConfig .broker-polarium{background:#633c8b;color:#fff;font-size:8px;font-weight:900}
+#paneConfig .broker-shiver{background:#263b50;color:#fff;font-size:8px;font-weight:900}
+#paneConfig .broker-broker10{background:#37414b;color:#fff;font-size:7px;font-weight:900}
