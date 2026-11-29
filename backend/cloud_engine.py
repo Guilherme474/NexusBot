@@ -81,6 +81,7 @@ class State:
     recovery_target: Optional[float]=None
     recovery_wins_remaining: int=0
     broker_balance: Optional[float]=None
+    broker_account_key: Optional[str]=None
     push_subscriptions: list=field(default_factory=list)
     executor: object=None
     adapters: dict=field(default_factory=dict)
@@ -159,7 +160,8 @@ def _persist_config():
                 "recovery_cycles_version":2,
                 "recovery_chunk":st.recovery_chunk,"recovery_target":st.recovery_target,
                 "recovery_wins_remaining":st.recovery_wins_remaining,
-                "broker_balance":st.broker_balance,"push_subscriptions":st.push_subscriptions,
+                "broker_balance":st.broker_balance,"broker_account_key":st.broker_account_key,
+                "push_subscriptions":st.push_subscriptions,
                 "execution":st.execution},fh,ensure_ascii=False)
             fh.flush(); os.fsync(fh.fileno())
         os.replace(tmp,path)
@@ -181,6 +183,7 @@ def _restore_config(st):
                 st.history=data["history"][:1000]
             st.day_profit=float(data.get("day_profit",0) or 0)
             st.broker_balance=float(data["broker_balance"]) if data.get("broker_balance") is not None else None
+            st.broker_account_key=data.get("broker_account_key")
             st.recovery_chunk=float(data.get("recovery_chunk",0) or 0)
             st.recovery_target=float(data["recovery_target"]) if data.get("recovery_target") is not None else None
             st.recovery_wins_remaining=int(data.get("recovery_wins_remaining",0) or 0)
@@ -886,13 +889,24 @@ async def reset_real_session():
     state.session_status="PAUSED"
     state.status="BOT DESATIVADO"
     _persist_config()
-    return {"ok":True,"broker_balance":state.broker_balance,"session_id":state.session_id}
+    return {"ok":True,"broker_balance":state.broker_balance,"broker_account_key":state.broker_account_key,"session_id":state.session_id}
 
-async def _refresh_panel_balance(executor,api,session_id,balance,execution):
-    # Only the panel uses this cache. Order sizing still calls _broker_balance().
+async def _refresh_panel_balance(executor,api,account_key,session_id,balance,execution):
+    # The displayed balance belongs to a specific broker login, not merely to
+    # the adapter object (which is reused when the same broker changes account).
     try:
-        value=round(float(await asyncio.to_thread(api.get_balance)),2)
+        if state.broker=="IQ Option":
+            getter=getattr(executor,"get_balance",None)
+            if not callable(getter): return
+            value=round(float(await getter("real")),2)
+        else:
+            ensure=getattr(executor,"ensure_connected",None)
+            if callable(ensure): await ensure("real")
+            getter=getattr(api,"get_balance",None)
+            if not callable(getter): return
+            value=round(float(await asyncio.to_thread(getter)),2)
         if (state.executor is not executor or getattr(executor,"api",None) is not api
+                or state.broker_account_key!=account_key
                 or getattr(executor,"mode","real")!="real" or state.config.mode!="real"
                 or not state.enabled or state.session_id!=session_id
                 or state.broker_balance!=balance or state.execution is not execution):
@@ -909,10 +923,14 @@ def _schedule_panel_balance_refresh():
     if time.monotonic()-state.balance_refresh_at<5:return
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO"):return
     api=getattr(state.executor,"api",None)
-    if getattr(state.executor,"mode","real")!="real" or not callable(getattr(api,"get_balance",None)):return
+    if state.broker=="IQ Option":
+        can_read=callable(getattr(state.executor,"get_balance",None))
+    else:
+        can_read=callable(getattr(api,"get_balance",None))
+    if getattr(state.executor,"mode","real")!="real" or not can_read:return
     state.balance_refresh_at=time.monotonic()
     state.balance_refresh_task=asyncio.create_task(_refresh_panel_balance(
-        state.executor,api,state.session_id,state.broker_balance,state.execution))
+        state.executor,api,state.broker_account_key,state.session_id,state.broker_balance,state.execution))
 
 @router.get("/state")
 async def get_state():
