@@ -141,9 +141,7 @@ class Adapter:
         await self.ensure_connected(mode)
         if expires_at is None:
             raise RuntimeError("Vencimento do sinal NEXUS obrigatório na Safirion")
-        payout = self._quotes.get((asset, operation_type))
-        if payout is None:
-            payout = await self.payout(asset, operation_type)
+        # Payout is not an execution prerequisite; the approved signal comes from Nexus Binary.
         request_id = uuid.uuid4().hex
         payload = {"request_id": request_id, "mode": mode, "asset": asset,
                    "direction": str(direction).lower(), "amount": amount,
