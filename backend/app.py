@@ -301,6 +301,10 @@ async def broker_connect(code:str, body:BrokerLogin):
     broker=_broker_name(code)
     _assert_safe_to_switch()
     previous=state.executor
+    old_saved=_load_credentials(state.broker)
+    old_email=getattr(previous,"email",None) or (old_saved or {}).get("email")
+    if not state.broker_account_key and old_email:
+        state.broker_account_key=_broker_account_key(state.broker,old_email,state.config.mode)
     adapter=_selected_adapter(broker)
     try:
         # A troca de login na mesma corretora precisa substituir a sessão, não
@@ -312,11 +316,6 @@ async def broker_connect(code:str, body:BrokerLogin):
         _save_credentials(broker,body.email,body.password)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
-        # Preserve legacy active session under its original broker/account/mode key.
-        if not state.broker_account_key:
-            old_saved=_load_credentials(state.broker)
-            if old_saved:
-                state.broker_account_key=_broker_account_key(state.broker,old_saved["email"],state.config.mode)
         account_key=_broker_account_key(broker,body.email,body.mode)
         activate_session_profile(account_key,broker,body.mode)
         bind_executor(adapter)
@@ -343,19 +342,19 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     _assert_safe_to_switch()
     saved=_load_credentials(broker)
     if not saved: raise HTTPException(404,f"Credenciais da {broker} ainda não foram salvas")
+    previous=state.executor
+    old_saved=_load_credentials(state.broker)
+    old_email=getattr(previous,"email",None) or (old_saved or {}).get("email")
+    if not state.broker_account_key and old_email:
+        state.broker_account_key=_broker_account_key(state.broker,old_email,state.config.mode)
     adapter=_selected_adapter(broker)
     try:
         state.broker_balance=None
         state.broker_account_key=None
         state.balance_refresh_at=0.0
         result=await adapter.connect(saved["email"],saved["password"],mode)
-        previous=state.executor
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
-        if not state.broker_account_key:
-            old_saved=_load_credentials(state.broker)
-            if old_saved:
-                state.broker_account_key=_broker_account_key(state.broker,old_saved["email"],state.config.mode)
         account_key=_broker_account_key(broker,saved["email"],mode)
         activate_session_profile(account_key,broker,mode)
         bind_executor(adapter)
