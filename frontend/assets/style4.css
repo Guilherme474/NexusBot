@@ -239,3 +239,43 @@ html[data-theme="light"] #paneConfig .money-wrap,
 html[data-theme="light"] #paneConfig .percent-wrap{
   background:#fff!important;background-color:#fff!important;color:#253044!important;border-color:rgba(0,160,80,.20)!important
 }
+
+
+/* Live session and saved archive are separate surfaces. */
+#paneSessao .history-live,
+#paneSessao .saved-history{
+  margin-top:14px;padding:14px;border:1px solid rgba(0,230,118,.18);
+  border-radius:18px;background:linear-gradient(145deg,rgba(5,12,8,.96),rgba(0,0,0,.96));
+}
+#paneSessao .history-block-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+#paneSessao .history-block-head small,
+#paneSessao .saved-history summary small{display:block;margin-top:4px;color:#9aa89f;font-size:11px}
+#paneSessao .saved-history{padding:0;overflow:hidden}
+#paneSessao .saved-history>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;cursor:pointer;list-style:none}
+#paneSessao .saved-history>summary::-webkit-details-marker{display:none}
+#paneSessao .saved-history>summary strong{color:#00e676;font-size:12px;letter-spacing:.08em}
+#paneSessao .saved-history-chevron{color:#00e676;font-size:20px;transition:transform .18s}
+#paneSessao .saved-history[open] .saved-history-chevron{transform:rotate(180deg)}
+#paneSessao .saved-history-content{padding:0 14px 14px;border-top:1px solid rgba(0,230,118,.12)}
+#paneSessao .history-date-filter{margin:12px 0}
+#paneSessao .history-date-filter label{display:block;margin-bottom:7px;color:#aab7ae;font-size:11px;font-weight:700}
+#paneSessao .history-date-controls{display:flex;align-items:center;gap:8px}
+#paneSessao .history-date-controls input{min-width:0;flex:1;padding:10px 12px;border:1px solid rgba(0,230,118,.22);border-radius:10px;background:#030805;color:#f4fff8;color-scheme:dark}
+#paneSessao .saved-day-title{margin:14px 0 8px;color:#00e676}
+#paneSessao .session-archive{margin:8px 0;border:1px solid rgba(0,230,118,.14);border-radius:13px;background:rgba(0,230,118,.035);overflow:hidden}
+#paneSessao .session-archive>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;cursor:pointer;list-style:none;font-size:12px}
+#paneSessao .session-archive>summary::-webkit-details-marker{display:none}
+#paneSessao .session-archive>summary strong{color:#f4fff8}
+#paneSessao .session-archive>summary span{color:#aab7ae;text-align:right}
+#paneSessao .session-archive>.history{padding:0 10px 10px}
+html[data-theme="light"] #paneSessao .history-live,
+html[data-theme="light"] #paneSessao .saved-history{background:linear-gradient(145deg,#fff,#f7faf8)!important;border-color:rgba(0,160,80,.18)!important;color:#253044!important}
+html[data-theme="light"] #paneSessao .history-block-head small,
+html[data-theme="light"] #paneSessao .saved-history summary small,
+html[data-theme="light"] #paneSessao .history-date-filter label,
+html[data-theme="light"] #paneSessao .session-archive>summary span{color:#596779!important}
+html[data-theme="light"] #paneSessao .saved-history>summary strong,
+html[data-theme="light"] #paneSessao .saved-day-title{color:#168357!important}
+html[data-theme="light"] #paneSessao .history-date-controls input{background:#fff!important;color:#253044!important;border-color:rgba(0,160,80,.22)!important;color-scheme:light}
+html[data-theme="light"] #paneSessao .session-archive{background:#f7faf8!important;border-color:rgba(0,160,80,.16)!important}
+html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#253044!important}
