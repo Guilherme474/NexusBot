@@ -121,7 +121,12 @@ export class Bridge {
       const payout=Number.isFinite(active.profitCommissionPercent)?(100-active.profitCommissionPercent)/100:NaN;
       return {kind,api,active,instrument:null,payout,expiresAt:now.getTime()+seconds*1000};
     }
-    const api=await bounded(kind==='digital'?a.sdk.digitalOptions():kind==='binary'?a.sdk.binaryOptions():a.sdk.turboOptions(),5000);
+    // Safirion/Quadcode separates short M1/M5 binary contracts into Turbo.
+    // The signal remains BINARY at the NEXUS layer; only the SDK product catalog
+    // changes so we can resolve the exact short expiry instead of querying the
+    // long-term Binary catalog (which starts at 15 minutes for OTC assets).
+    const sdkProduct=kind==='binary'&&[1,5].includes(expiration)?'turbo':kind;
+    const api=await bounded(sdkProduct==='digital'?a.sdk.digitalOptions():sdkProduct==='binary'?a.sdk.binaryOptions():a.sdk.turboOptions(),5000);
     const source=kind==='digital'?api.getUnderlyingsAvailableForTradingAt(now):api.getActives();
     let matches=source.filter(x=>normalize(x.ticker)===code);
     // Digital underlyings may expose only activeId, not ticker.
