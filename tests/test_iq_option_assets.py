@@ -1,4 +1,5 @@
 """Offline regression tests: no broker credentials, sockets or real orders."""
+import asyncio
 import copy
 import importlib.util
 import sys
