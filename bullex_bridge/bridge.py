@@ -85,9 +85,15 @@ def sync_assets(product=None):
             if not code or active_id <= 0 or entry.get("enabled") is False or entry.get("is_suspended") is True:
                 continue
             actives[code] = active_id
+            # Catalog availability, not payout metadata, determines whether
+            # the asset can be sent to the broker. Keep the active code even
+            # when the commission/payout field is missing or malformed.
             commission = entry.get("option", {}).get("profit", {}).get("commission")
-            if commission is not None:
-                profits[code] = max(0.0, (100 - float(commission)) / 100)
+            try:
+                payout = max(0.0, min(1.0, (100.0 - float(commission)) / 100.0))
+            except (TypeError, ValueError, OverflowError):
+                payout = 0.0
+            profits[code] = payout
     return profits
 
 
