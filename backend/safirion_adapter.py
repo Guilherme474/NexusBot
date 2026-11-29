@@ -49,6 +49,7 @@ class Adapter:
         self.last_ok = 0.0
         self._task = None
         self._lock = asyncio.Lock()
+        self._connect_requests = 0
         self._quotes = {}
         # Expose whether a Safirion request may have reached the broker.
         # The cloud worker uses this to avoid pausing on pre-submission validation errors.
@@ -79,28 +80,35 @@ class Adapter:
 
     async def connect(self, email, password, mode="demo"):
         self._allow(mode)
-        async with self._lock:
-            try:
-                data = await asyncio.to_thread(self.api.call, "POST", "/connect",
-                    payload={"email": email, "password": password, "mode": mode}, timeout=65)
-                if data.get("connected") is not True or data.get("mode") != mode:
-                    raise RuntimeError("A Safirion não confirmou a conta solicitada")
-                self.email, self.password = email, password
-                self._quotes.clear()
-                self._update(data)
-                if not self._task or self._task.done():
-                    self._task = asyncio.create_task(self._watchdog())
-                return self.status()
-            except Exception:
-                self.connected = False
-                raise
+        # Mark the requested transition before waiting for the lock. The watchdog
+        # must not reconnect the previous mode while DEMO/REAL is being switched.
+        self._connect_requests += 1
+        try:
+            async with self._lock:
+                try:
+                    data = await asyncio.to_thread(self.api.call, "POST", "/connect",
+                        payload={"email": email, "password": password, "mode": mode}, timeout=65)
+                    if data.get("connected") is not True or data.get("mode") != mode:
+                        raise RuntimeError("A Safirion não confirmou a conta solicitada")
+                    self.email, self.password = email, password
+                    self._quotes.clear()
+                    self._update(data)
+                    if not self._task or self._task.done():
+                        self._task = asyncio.create_task(self._watchdog())
+                    return self.status()
+                except Exception:
+                    self.connected = False
+                    raise
+        finally:
+            self._connect_requests = max(0, self._connect_requests - 1)
 
     async def _watchdog(self):
         while self.email and self.password:
             await asyncio.sleep(5)
             status = await self.refresh_status()
             # Recover automatically after a transient Safirion WebSocket/status drop.
-            if not status.get("connected") and self.email and self.password:
+            if (not status.get("connected") and self.email and self.password
+                    and self._connect_requests == 0):
                 try:
                     await self.connect(self.email, self.password, self.mode)
                 except Exception:
