@@ -74,13 +74,13 @@ http.createServer(async(req,res)=>{
           Number.isInteger(Number(process.env[item.prefix+'_PLATFORM_ID']))&&Number(process.env[item.prefix+'_PLATFORM_ID'])>0);
         return [code,{configured:ready,display_name:item.name}];
       }));
-      res.end(JSON.stringify({ok:true,service:'NEXUS Multi-Broker Bridge',version:'2.1.0',
+      res.end(JSON.stringify({ok:true,service:'NEXUS Multi-Broker Bridge',version:'2.1.1',
         brokers:['Safirion',...Object.values(QUADCODE_BROKERS).map(x=>x.name)],quadcode:configured}));
       return;
     }
     if(!authorized(req.headers.authorization))throw new BridgeError('Acesso não autorizado',401);
-    const legacy=url.pathname.match(/^\\/v1\\/accounts\\/([a-f0-9]{64})\\/(connect|disconnect|status|balance|payout|order)(?:\\/([a-f0-9]{32}))?$/);
-    const multi=url.pathname.match(/^\\/v1\\/(avalon|polarium|shiver|broker10)\\/accounts\\/([a-f0-9]{64})\\/(connect|disconnect|status|balance|payout|order)(?:\\/([a-f0-9]{32}))?$/);
+    const legacy=url.pathname.match(/^\/v1\/accounts\/([a-f0-9]{64})\/(connect|disconnect|status|balance|payout|order)(?:\/([a-f0-9]{32}))?$/);
+    const multi=url.pathname.match(/^\/v1\/(avalon|polarium|shiver|broker10)\/accounts\/([a-f0-9]{64})\/(connect|disconnect|status|balance|payout|order)(?:\/([a-f0-9]{32}))?$/);
     let bridge,id,action,requestId;
     if(legacy){bridge=safirionBridge;[,id,action,requestId]=legacy;}
     else if(multi){const [,broker]=multi;bridge=getQuadcodeBridge(broker);[, ,id,action,requestId]=multi;}
