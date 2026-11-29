@@ -307,3 +307,14 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 #paneSessao .history-toolbar .history-date-filter label{display:none}
 #paneSessao .history-toolbar .history-date-controls input{min-height:40px;padding:7px 10px;font-size:13px;border-radius:12px;text-align:center}
 @media(max-width:420px){#paneSessao .history-toolbar .history-date-filter{width:136px;flex-basis:136px}}
+
+
+/* Refinamento visual do seletor de data no cabeçalho do histórico. */
+#paneSessao .history-toolbar{align-items:center;margin-bottom:18px;padding:2px 0}
+#paneSessao .history-toolbar .history-date-filter{width:168px;flex-basis:168px;gap:0;align-items:stretch}
+#paneSessao .history-toolbar .history-date-filter label{display:none}
+#paneSessao .history-toolbar .history-date-controls input{min-height:42px;padding:9px 12px;font-size:13px;border-radius:12px;text-align:center}
+@media(max-width:420px){
+ #paneSessao .history-toolbar .history-date-filter{width:155px;flex-basis:155px}
+ #paneSessao .history-toolbar .history-date-controls input{min-height:40px;font-size:12px;padding:8px 10px}
+}
