@@ -5,12 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18}={}) {
+function setup(t,{badMode=false,profit=18,earlyMs=0}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
-  const calls=[];
+  const calls=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
-    const sdk={shutdown:async()=>{},currentTime:()=>new Date(NOW),
+    const sdk={shutdown:async()=>{},currentTime:()=>new Date(clock()),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=>[{id:bid,type:badMode?'real':'demo',isMargin:false,amount:100,userId:uid}]}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
@@ -19,7 +19,7 @@ function setup(t,{badMode=false,profit=18}={}) {
           const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return order;}})};
     return sdk;
   };
-  const bridge=new Bridge(factory,{directory,now:()=>NOW,pollMs:1});
+  const bridge=new Bridge(factory,{directory,now:clock,pollMs:1});
   return {bridge,calls,directory,factory};
 }
 function order(id='1'.repeat(32)){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration:1,operation_type:'Binária',expires_at:NOW/1000+60,min_payout:.8};}
@@ -37,9 +37,15 @@ test('duplicate delivery and service restart never send a second order',async t=
 });
 test('no fallback from demo to real',async t=>{const {bridge}=setup(t,{badMode:true});await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'demo'}));assert.equal(bridge.status(A).connected,false);});
 test('real mode is gated on server',async t=>{const {bridge}=setup(t);await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'real'}),/REAL bloqueado/);});
+test('waits for the exact M1 entry boundary before reading available instruments',async t=>{
+ const {bridge,calls}=setup(t,{earlyMs:180});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const req=order('f'.repeat(32));bridge.order(A,req);
+ const result=await done(bridge,A,req.request_id);
+ assert.equal(result.state,'done');assert.equal(calls.length,1);
+});
 test('missing exact asset, expiry or payout blocks submission',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
- for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+61},{min_payout:.9}].entries()){
+ for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+65},{min_payout:.9}].entries()){
  const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
  assert.equal(calls.length,0);
 });
