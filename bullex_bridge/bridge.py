@@ -85,9 +85,15 @@ def sync_assets(product=None):
             if not code or active_id <= 0 or entry.get("enabled") is False or entry.get("is_suspended") is True:
                 continue
             actives[code] = active_id
+            # The catalog decides whether the instrument can be traded.
+            # Payout is telemetry only: missing/invalid commission must not
+            # remove an otherwise active Turbo asset from the order allowlist.
             commission = entry.get("option", {}).get("profit", {}).get("commission")
-            if commission is not None:
-                profits[code] = max(0.0, (100 - float(commission)) / 100)
+            try:
+                payout = max(0.0, min(1.0, (100.0 - float(commission)) / 100.0))
+            except (TypeError, ValueError, OverflowError):
+                payout = 0.0
+            profits[code] = payout
     
     return profits
 
