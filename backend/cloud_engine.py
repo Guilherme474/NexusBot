@@ -883,8 +883,8 @@ async def start(body:StartRequest=StartRequest()):
     # Every broker/account/mode owns its own session profile. A paused profile
     # is resumed only after an explicit user decision; a new profile starts clean.
     resumable=state.session_status in ("PAUSED","RECOVERY_LIMIT") and bool(state.session_id)
-    legacy_paused=bool(state.session_id and state.history and not state.enabled
-                       and state.session_status not in ("STOP_WIN","STOP_LOSS"))
+    legacy_paused=bool(state.session_id and not state.enabled
+                       and state.session_status not in ("IDLE","STOP_WIN","STOP_LOSS"))
     if resumable or legacy_paused:
         if body.action=="auto":
             raise HTTPException(409,"SESSION_DECISION_REQUIRED")
