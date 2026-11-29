@@ -208,13 +208,15 @@ class Adapter:
             "IQ_ASSET_RESOLVED asset=%s active_id=%s",code,actives[code])
         return code
 
-    async def payout(self,asset:str,operation_type:str="Binária"):
+    async def payout(self,asset:str,operation_type:str="Binária",expiration:int=1):
         await self.ensure_connected(self.mode)
+        if int(expiration) not in (1,5):
+            raise RuntimeError(f"Expiração M{expiration} não validada na IQ Option")
         asset=self._asset_code(asset)
         kind=str(operation_type).lower()
         if "blitz" in kind: raise RuntimeError("Blitz não validado no adapter IQ Option")
         if "digital" in kind:
-            data=await asyncio.to_thread(self.api.get_digital_current_profit,asset,1)
+            data=await asyncio.to_thread(self.api.get_digital_current_profit,asset,int(expiration))
             return max(0,float(data or 0)/100)
         self._binary_quotes[asset]=None
         api=self.api
