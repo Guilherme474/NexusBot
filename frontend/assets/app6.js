@@ -121,7 +121,7 @@ async function toggleBotExecutor(){
       const result=activeCloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS';
       if(!confirm('A sessão '+modo.toUpperCase()+' anterior atingiu '+result+'.\n\nDeseja iniciar uma nova sessão independente?'))return;
       action='new';
-    }else if(hasPreviousSession&&(activeCloud?.session_status==='PAUSED'||activeCloud?.session_status==='RECOVERY_LIMIT'||hasHistory)){
+    }else if(hasPreviousSession&&activeCloud?.session_status!=='IDLE'){
       const reason=activeCloud.session_status==='RECOVERY_LIMIT'?'O limite de ciclos de recuperação foi atingido.':'Existe uma sessão '+modo.toUpperCase()+' anterior.';
       action=confirm(reason+'\n\nDeseja continuar essa sessão, mantendo histórico, resultado acumulado e recuperação?\n\nOK = continuar. Cancelar = iniciar uma sessão nova.')?'continue':'new';
     }
