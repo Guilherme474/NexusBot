@@ -929,6 +929,7 @@ async def reset_demo_session():
     state.enabled=False
     _archive_current_session("ORDEM_INDETERMINADA" if _uncertain_execution() else "ENCERRADA_MANUALMENTE")
     _new_session()
+    state.session_status="IDLE"
     state.status="BOT DESATIVADO"
     _persist_config()
     return {"ok":True}
@@ -949,7 +950,7 @@ async def reset_real_session():
     state.broker_balance=round(float(current_balance),2)
     # Fica pausada até o usuário ativar o BOT. Ao ativar, esta mesma sessão
     # começa com o saldo real capturado no reset; desligar/ligar depois não zera.
-    state.session_status="PAUSED"
+    state.session_status="IDLE"
     state.status="BOT DESATIVADO"
     _persist_config()
     return {"ok":True,"broker_balance":state.broker_balance,"broker_account_key":state.broker_account_key,"session_id":state.session_id}
