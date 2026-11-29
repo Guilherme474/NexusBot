@@ -5,12 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18}={}) {
+function setup(t,{badMode=false,profit=18,instrumentPayout=80}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const calls=[];
   const factory=async email=>{
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
-    const instrument={expiredAt:new Date(NOW+60000),profitPercent:()=>80};
+    const instrument={expiredAt:new Date(NOW+60000),profitPercent:()=>instrumentPayout};
     const active={id:1,activeId:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,
       instruments:async()=>({getAvailableForBuyAt:()=>[instrument]})};
     const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
@@ -43,11 +43,21 @@ test('duplicate delivery and service restart never send a second order',async t=
 });
 test('no fallback from demo to real',async t=>{const {bridge}=setup(t,{badMode:true});await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'demo'}));assert.equal(bridge.status(A).connected,false);});
 test('real mode is gated on server',async t=>{const {bridge}=setup(t);await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'real'}),/REAL bloqueado/);});
-test('missing exact asset, expiry or payout blocks submission',async t=>{
+test('missing exact asset or expiry blocks submission',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
- for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+61},{min_payout:.9}].entries()){
+ for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+61}].entries()){
  const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
  assert.equal(calls.length,0);
+});
+test('zero or unavailable payout metadata never blocks a valid Safirion instrument',async t=>{
+ for(const instrumentPayout of [0,NaN]){
+  const {bridge,calls}=setup(t,{instrumentPayout});
+  await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+  const req=order(instrumentPayout===0?'2'.repeat(32):'3'.repeat(32));
+  bridge.order(A,req);
+  assert.equal((await done(bridge,A,req.request_id)).state,'done');
+  assert.equal(calls.length,1);
+ }
 });
 test('result cannot belong to another account/order; refund is zero net',()=>{
  const o={id:9,activeId:1,price:10},p={status:'closed',balanceId:11,orderIds:[9],activeId:1,invest:10,closeProfit:10};
@@ -61,7 +71,7 @@ test('binary, digital, turbo and blitz product names are accepted; unknown produ
  validateOrder({...order(),amount:2.3});assert.throws(()=>validateOrder({...order(),amount:NaN}));
  assert.throws(()=>validateOrder({...order(),operation_type:'CFD'}));
 });
-test('OTC binary expiry is resolved from binary instruments, not turbo-only data',async t=>{
+test('short OTC binary expiry is resolved from the Turbo instrument catalog',async t=>{
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
  const quote=await bridge.payout(A,'EURUSD-OTC','Binária',1,NOW/1000+60);
  assert.equal(quote.payout,.8);assert.equal(quote.expires_at,NOW/1000+60);
