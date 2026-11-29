@@ -44,6 +44,7 @@ test('duplicate delivery and service restart never send a second order',async t=
 });
 test('switching DEMO and REAL closes the previous Safirion session before opening the next',async t=>{
  const {bridge,shutdowns}=setup(t,{balanceTypes:['demo','real']});
+ bridge.realEnabled=true;
  await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
  assert.equal(bridge.status(A).mode,'demo');
  await bridge.connect(A,{email:'a',password:'test',mode:'real'});
