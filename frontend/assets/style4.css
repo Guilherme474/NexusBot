@@ -300,3 +300,10 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
  #paneSessao .history-heading .card-title{font-size:12px}
  #paneSessao .history-heading #historyCount{font-size:9px;padding:4px 6px}
 }
+
+
+/* Refinamento visual do seletor de data: alinhamento horizontal sem rótulo acima. */
+#paneSessao .history-toolbar .history-date-filter{justify-content:center;align-items:center;gap:0}
+#paneSessao .history-toolbar .history-date-filter label{display:none}
+#paneSessao .history-toolbar .history-date-controls input{min-height:40px;padding:7px 10px;font-size:13px;border-radius:12px;text-align:center}
+@media(max-width:420px){#paneSessao .history-toolbar .history-date-filter{width:136px;flex-basis:136px}}
