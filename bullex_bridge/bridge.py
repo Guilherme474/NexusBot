@@ -210,13 +210,14 @@ def execute(body, record):
     digital = "digital" in body.operation_type.lower()
     if "blitz" in body.operation_type.lower():
         raise RuntimeError("Bullex: operação Blitz não suportada")
-    available = sync_assets("turbo") if not digital else None
     if digital:
         sync_assets()
         if code not in api.get_all_ACTIVES_OPCODE():
             raise RuntimeError(f"Ativo {code} sem opção Digital disponível na Bullex")
-    elif code not in available:
-        raise RuntimeError(f"Ativo {code} sem opção Turbo disponível na Bullex")
+    else:
+        available = sync_assets("turbo")
+        if code not in available:
+            raise RuntimeError(f"Ativo {code} sem opção Turbo disponível na Bullex")
     response = (api.buy_digital_spot(code, body.amount, body.direction, body.expiration)
                 if digital else api.buy(body.amount, code, body.direction, body.expiration))
     if not isinstance(response, (tuple, list)) or len(response) != 2:
