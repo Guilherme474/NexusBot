@@ -124,6 +124,15 @@ export class Bridge {
   async execute(a,b,r) {
     let submitted=false,listener=null;
     try {
+      // NEXUS schedules the worker one second before the displayed entry minute.
+      // Safirion does not expose that minute's binary instrument until the entry
+      // boundary, so wait briefly before checking the active/instrument catalog.
+      const entryAt=b.expires_at*1000-b.expiration*60000;
+      const beforeEntry=entryAt-a.sdk.currentTime().getTime();
+      if(beforeEntry>0) {
+        if(beforeEntry>3000)throw new BridgeError('Sinal recebido antes da janela de execução');
+        await new Promise(resolve=>setTimeout(resolve,beforeEntry+75));
+      }
       const active=this.active(a,b.asset);
       const instruments=await bounded(active.instruments(),5000);
       const now=a.sdk.currentTime();
