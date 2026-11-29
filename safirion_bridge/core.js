@@ -123,7 +123,15 @@ export class Bridge {
     }
     const api=await bounded(kind==='digital'?a.sdk.digitalOptions():kind==='binary'?a.sdk.binaryOptions():a.sdk.turboOptions(),5000);
     const source=kind==='digital'?api.getUnderlyingsAvailableForTradingAt(now):api.getActives();
-    const matches=source.filter(x=>normalize(x.ticker)===code);
+    let matches=source.filter(x=>normalize(x.ticker)===code);
+    // Digital underlyings may expose only activeId, not ticker.
+    if(kind==='digital'&&!matches.length&&typeof a.sdk.actives==='function') {
+      const catalog=await bounded(a.sdk.actives(),5000);
+      const resolved=await Promise.all(source.map(async underlying=>({
+        underlying,active:await catalog.getActive(underlying.activeId)
+      })));
+      matches=resolved.filter(x=>normalize(x.active?.ticker)===code).map(x=>x.underlying);
+    }
     if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em ${kind} na Safirion`);
     const active=matches[0];
     if(active.isSuspended||(typeof active.canBeBoughtAt==='function'&&!active.canBeBoughtAt(now)))
