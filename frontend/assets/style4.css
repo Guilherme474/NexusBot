@@ -279,3 +279,8 @@ html[data-theme="light"] #paneSessao .saved-day-title{color:#168357!important}
 html[data-theme="light"] #paneSessao .history-date-controls input{background:#fff!important;color:#253044!important;border-color:rgba(0,160,80,.22)!important;color-scheme:light}
 html[data-theme="light"] #paneSessao .session-archive{background:#f7faf8!important;border-color:rgba(0,160,80,.16)!important}
 html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#253044!important}
+
+
+/* Histórico da sessão: exibir somente Direto e G1. Mantém toda a lógica de execução intacta. */
+#paneSessao .gale-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#paneSessao .gale-stats>.stat:nth-child(3){display:none!important}
