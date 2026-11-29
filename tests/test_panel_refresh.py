@@ -31,7 +31,7 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
             self.started.set()
             self.release.wait(2)
             return 150
-        self.executor=SimpleNamespace(api=SimpleNamespace(get_balance=balance),mode='real')
+        self.executor=SimpleNamespace(api=SimpleNamespace(api=SimpleNamespace(get_balance=balance)),mode='real')
         engine.bind_executor(self.executor)
 
     async def asyncTearDown(self):
