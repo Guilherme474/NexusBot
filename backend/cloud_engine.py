@@ -457,24 +457,13 @@ async def _run_signal(item):
     direction_inverted=s.expiry=="M1" and state.m1_direction_inverted.get(s.market,False)
     if direction_inverted:
         s=s.model_copy(update={"direction":"PUT" if source_direction=="CALL" else "CALL"})
-    state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
+    # Execution-only: the Nexus Binary has already approved this signal and
+    # applied its configured payout policy. Never fetch or gate payout here.
+    state.execution={"stage":"PREPARANDO_ORDEM","signal":s.model_dump(),"at":time.time()}
     _persist_config()
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-    expiry_minutes=5 if s.expiry=="M5" else 1
-    expiry_seconds=expiry_minutes*60
-    signal_expires_at=int(_target(s.time)+1)+expiry_seconds
-    if state.broker=="Safirion":
-        payout=await state.executor.payout(s.pair,s.operationType,expiry_minutes,signal_expires_at)
-    else:
-        payout=await state.executor.payout(s.pair,s.operationType,expiry_minutes)
-    try:
-        payout=float(payout)
-    except (TypeError,ValueError):
-        payout=0.0
-    state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
-    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     balance_before=await _broker_balance()
-    value=await _entry_amount(payout); legs=[]; result=None
+    value=await _entry_amount(0); legs=[]; result=None
     for level in range(c.gale_level+1):
         # Stop and revocation may arrive while payout/balance/order results are
         # pending. No later leg is submitted without a current authorization.
