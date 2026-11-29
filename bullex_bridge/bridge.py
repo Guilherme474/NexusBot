@@ -88,7 +88,9 @@ def sync_assets(product=None):
             # Catalog availability, not payout metadata, determines whether
             # the asset can be sent to the broker. Keep the active code even
             # when the commission/payout field is missing or malformed.
-            commission = entry.get("option", {}).get("profit", {}).get("commission")
+            option = entry.get("option")
+            profit_info = option.get("profit") if isinstance(option, dict) else {}
+            commission = profit_info.get("commission") if isinstance(profit_info, dict) else None
             try:
                 payout = max(0.0, min(1.0, (100.0 - float(commission)) / 100.0))
             except (TypeError, ValueError, OverflowError):
