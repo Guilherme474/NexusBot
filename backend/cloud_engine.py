@@ -845,9 +845,19 @@ def _uncertain_execution():
 
 def _can_reset_uncertain():
     if not _uncertain_execution(): return False
-    # An order might have reached the broker before this service restarted.
-    # Wait through the longest supported M5 expiry plus settlement delay.
-    return time.time()-float(state.execution.get("at",0) or 0) >= 7*60
+    # A deployment can interrupt the adapter while the broker order is already
+    # open. Wait for the actual timeframe and current Gale level to expire,
+    # plus a settlement buffer; do not impose the same 7-minute wait on M1.
+    signal=state.execution.get("signal") or {}
+    expiry=str(signal.get("expiry") or "M5").upper()
+    duration=60 if expiry=="M1" else 300
+    try:
+        level=max(0,int(state.execution.get("level",0) or 0))
+    except (TypeError,ValueError):
+        level=0
+    submitted_at=float(state.execution.get("at",0) or 0)
+    safe_after=duration*(level+1)+30
+    return submitted_at>0 and time.time()-submitted_at>=safe_after
 
 async def _new_real_session_with_live_balance():
     # A nova sessão REAL sempre nasce do saldo atual da corretora.
