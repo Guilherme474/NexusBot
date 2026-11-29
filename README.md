@@ -47,3 +47,30 @@ no repositório após instalar FastAPI, httpx, pytest e as dependências do Bot.
 Antes de liberar, ainda é necessário validar duas contas NEXUS reais, conexão
 DEMO às corretoras, renovação/revogação e a ponte Bullex em ambiente de teste.
 Não publique as duas ramificações separadamente: o protocolo da Bullex muda.
+
+## Conectores Quadcode adicionais (configuração obrigatória)
+
+A ponte multi-corretora suporta isolamento por corretora e por usuário para Avalon,
+Polarium, Shiver Broker e Broker 10. Os endereços e IDs de plataforma são
+configuração de ambiente, não valores presumidos pelo código. Não copie os dados
+da Safirion para outra corretora.
+
+Configure no serviço **Safirion Bridge** (Railway), individualmente:
+
+| Corretora | Variáveis |
+|---|---|
+| Avalon | `AVALON_API_URL`, `AVALON_WS_URL`, `AVALON_PLATFORM_ID` |
+| Polarium | `POLARIUM_API_URL`, `POLARIUM_WS_URL`, `POLARIUM_PLATFORM_ID` |
+| Shiver | `SHIVER_API_URL`, `SHIVER_WS_URL`, `SHIVER_PLATFORM_ID` |
+| Broker 10 | `BROKER10_API_URL`, `BROKER10_WS_URL`, `BROKER10_PLATFORM_ID` |
+
+Os valores devem ser fornecidos/confirmados pelo operador da plataforma ou pela
+configuração oficial do tenant: URL HTTPS da API, URL WSS do WebSocket e ID
+numérico da plataforma Quadcode. O endpoint `/health` informa quais conectores
+estão configurados. Enquanto faltarem valores, o conector recusa login e ordem;
+não há fallback para endpoints inventados.
+
+A conexão Demo deve ser validada antes de habilitar `NEXUS_ENABLE_REAL=true`.
+A ponte continua bloqueando contas reais enquanto a variável não estiver
+habilitada. O adaptador aceita somente ordens binárias M1/M5; CFDs não são
+convertidos automaticamente em opções binárias.
