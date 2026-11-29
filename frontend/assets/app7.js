@@ -8,52 +8,59 @@ function itemTrade(t){const g1=t.galeLevel===2||t.g2?` • G2 ${brl(t.g2Amount)}
 function tradeCloudParaUI(h){const sig=h.signal||{},legs=Array.isArray(h.legs)?h.legs:[],galeLevel=Math.max(0,legs.length-1);return {id:h.id||'',ts:Number(h.ts||0)*1000,origem:'NEXUS',pair:sig.pair||'—',direction:sig.direction||'—',time:sig.time||'—',expiry:sig.expiry||'M1',amount:Number(legs[0]?.amount||0),g1:galeLevel>=1,g1Amount:Number(legs[1]?.amount||0),g2:galeLevel>=2,g2Amount:Number(legs[2]?.amount||0),galeLevel,status:String(h.result||'').startsWith('WIN')?'WIN':h.result==='DRAW'?'DRAW':'LOSS',profit:Number(h.profit||0)};}
 let historyRenderKey='';
 let historyRenderMode='';
-let historyArchiveDateFilter='';
+function historyTodayIso(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const part=type=>parts.find(x=>x.type===type)?.value||'';
+  return part('year')+'-'+part('month')+'-'+part('day');
+}
+let historyArchiveDateFilter=String(globalThis.NEXUS_BOT_HISTORY_DATE||historyTodayIso());
+globalThis.NEXUS_BOT_HISTORY_DATE=historyArchiveDateFilter;
 function historyDateIso(value){
   const m=String(value||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if(m)return `${m[3]}-${m[2]}-${m[1]}`;
   const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';
 }
-async function setHistoryArchiveDate(value){historyArchiveDateFilter=String(value||'');globalThis.NEXUS_BOT_HISTORY_DATE=historyArchiveDateFilter;historyRenderKey='';if(cloudStatePromise)await cloudStatePromise.catch(()=>null);await syncCloudBotState();renderTabs(true);}
-function clearHistoryArchiveDate(){return setHistoryArchiveDate('');}
+async function setHistoryArchiveDate(value){
+  historyArchiveDateFilter=String(value||historyTodayIso());
+  globalThis.NEXUS_BOT_HISTORY_DATE=historyArchiveDateFilter;
+  const picker=$('historyArchiveDate');if(picker)picker.value=historyArchiveDateFilter;
+  historyRenderKey='';
+  if(cloudStatePromise)await cloudStatePromise.catch(()=>null);
+  await syncCloudBotState();
+  renderTabs(true);
+}
 function renderTabs(force=false){
   const ct=conta(),body=$('tabBody');
   if(historyRenderMode!==modo){historyRenderMode=modo;historyRenderKey='';force=true;}
-  if(modo!=='real'){
-    $('historyCount').textContent=`${ct.trades.length} ${ct.trades.length===1?'entrada':'entradas'}`;
-    const key='demo|'+ct.trades.map(t=>[t.id,t.status,t.profit,t.amount,t.galeLevel].join(':')).join('|');
-    if(!force&&key===historyRenderKey)return;
-    historyRenderKey=key;
-    body.innerHTML=ct.trades.length?`<div class="history">${ct.trades.map(itemTrade).join('')}</div>`:'<div class="empty">Nenhuma entrada executada ainda.</div>';
+  const isToday=historyArchiveDateFilter===historyTodayIso();
+  const liveTrades=modo==='real'?(Array.isArray(cloudStatus?.history)?cloudStatus.history:[]):(Array.isArray(ct.trades)?ct.trades:[]);
+  const archived=Array.isArray(cloudSessions)?cloudSessions:[];
+  const filtered=isToday?[]:archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter);
+  const key=[modo,historyArchiveDateFilter,cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,
+    liveTrades.map(x=>[x.id,x.result||x.status,x.profit,x.ts].join('~')).join(','),
+    filtered.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')].join('::');
+  if(!force&&key===historyRenderKey)return;
+  historyRenderKey=key;
+  const visibleCount=isToday?liveTrades.length:filtered.reduce((n,s)=>n+(Array.isArray(s.trades)?s.trades.length:0),0);
+  $('historyCount').textContent=`${visibleCount} ${visibleCount===1?'entrada':'entradas'}`;
+  if(isToday){
+    const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
+    const visibleTrades=modo==='real'?liveTrades.map(tradeCloudParaUI):liveTrades;
+    body.innerHTML=`<section class="history-live">
+      <div class="history-block-head"><div><div class="card-title">SESSÃO ATUAL</div><small>Somente operações da sessão de hoje</small></div><span class="status-pill real">${liveStatus}</span></div>
+      <div class="history">${visibleTrades.length?visibleTrades.map(itemTrade).join(''):'<div class="empty">Nenhuma operação registrada na sessão atual.</div>'}</div>
+    </section>`;
     return;
   }
-  const liveTrades=Array.isArray(cloudStatus?.history)?cloudStatus.history:[];
-  const archived=Array.isArray(cloudSessions)?cloudSessions:[];
-  const key='real|'+[cloudStatus?.session_id,cloudStatus?.session_status,cloudStatus?.day_profit,liveTrades.length,liveTrades.map(x=>[x.id,x.result,x.profit,x.ts].join('~')).join(',')].join(':')+'|'+archived.map(s=>[s.id,s.status,s.profit,(s.trades||[]).length].join(':')).join('|')+'|'+historyArchiveDateFilter;
-  if(!force&&key===historyRenderKey)return;
-  const archiveOpen=!!body.querySelector('.saved-history')?.open;
-  historyRenderKey=key;
-  $('historyCount').textContent=`${liveTrades.length} ${liveTrades.length===1?'entrada':'entradas'}`;
-  const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
-  const liveHtml=`<section class="history-live">
-    <div class="history-block-head"><div><div class="card-title">SESSÃO ATUAL</div><small>Operações desta sessão, sem misturar com sessões arquivadas</small></div><span class="status-pill real">${liveStatus}</span></div>
-    <div class="history">${liveTrades.length?liveTrades.map(tradeCloudParaUI).map(itemTrade).join(''):'<div class="empty">Nenhuma operação registrada na sessão atual.</div>'}</div>
-  </section>`;
-  const filtered=historyArchiveDateFilter?archived.filter(s=>historyDateIso(s.date)===historyArchiveDateFilter):archived;
-  const groups={};for(const s of filtered){const date=String(s.date||'Data não informada');(groups[date]||(groups[date]=[])).push(s);}
+  const groups={};
+  for(const s of filtered){const date=String(s.date||'Data não informada');(groups[date]||(groups[date]=[])).push(s);}
   const savedHtml=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title saved-day-title">${date}</div>${list.map((s,i)=>{
     const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,list.length-i);
     const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
     const sessionKey=String(s.id||date+'-'+n);
     return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div></details>`;
   }).join('')}</div>`).join('');
-  body.innerHTML=liveHtml+`<details class="saved-history" ${archiveOpen?'open':''}>
-    <summary><span><strong>HISTÓRICO SALVO</strong><small>${archived.length} sessões arquivadas</small></span><span class="saved-history-chevron">⌄</span></summary>
-    <div class="saved-history-content">
-      <div class="history-date-filter"><label for="historyArchiveDate">Pesquisar por data</label><div class="history-date-controls"><input id="historyArchiveDate" type="date" value="${historyArchiveDateFilter}" onchange="setHistoryArchiveDate(this.value)"><button type="button" class="btn btn-ghost mini" onclick="clearHistoryArchiveDate()">LIMPAR</button></div></div>
-      <div class="saved-session-list">${filtered.length?savedHtml:(historyArchiveDateFilter?'<div class="empty">Nenhuma sessão salva nesta data.</div>':'<div class="empty">Nenhuma sessão salva ainda.</div>')}</div>
-    </div>
-  </details>`;
+  body.innerHTML=savedHtml||'<div class="empty">Nenhuma sessão salva nesta data.</div>';
 }
 function renderNotice(){const n=$('modeNotice'),linhas=[];let cls='notice';if(avisoBot){cls='notice warning';linhas.push(`<b>${avisoBot}</b>`);}n.style.display=linhas.length?'block':'none';n.className=cls;n.innerHTML=linhas.join('<br>');}
 function renderSourceStatus(){const el=document.querySelector('.source-status');if(!el)return;const ligado=!!cloudStatus?.enabled;el.textContent=ligado?'BOT ATIVO':'BOT INATIVO';el.classList.toggle('off',!ligado);}
