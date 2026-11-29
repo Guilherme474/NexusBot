@@ -187,7 +187,7 @@ async def payout(asset: str, operation_type: str = "Binária", expiration: int =
             sync_assets()
             if code not in api.get_all_ACTIVES_OPCODE():
                 raise RuntimeError(f"Ativo {code} sem opção Digital disponível na Bullex")
-            value = float(api.get_digital_payout(code, seconds=5) or 0)
+            value = float(api.get_digital_payout(code, seconds=expiration * 60) or 0)
             value = value / 100 if value > 1 else value
         else:
             # This bridge submits api.buy(), which is the Turbo product.
@@ -195,8 +195,8 @@ async def payout(asset: str, operation_type: str = "Binária", expiration: int =
             if code not in profits:
                 raise RuntimeError(f"Ativo {code} sem opção Turbo disponível para M{expiration} na Bullex")
             value = profits[code]
-        if not math.isfinite(value) or value <= 0:
-            raise RuntimeError(f"Ativo {code} sem payout disponível para M{expiration} na Bullex")
+        if not math.isfinite(value):
+            raise RuntimeError(f"Payout inválido retornado pela Bullex para {code}")
         return {"payout": value}
     return await locked(read)
 
