@@ -471,13 +471,6 @@ async def _run_signal(item):
         payout=float(payout)
     except (TypeError,ValueError):
         payout=0.0
-    if not math.isfinite(payout) or payout<=0:
-        state.status=f"SINAL BLOQUEADO • {s.pair} sem payout/expiração disponível para {s.expiry} na {state.broker}"
-        state.execution=None
-        log.warning("SIGNAL_BLOCKED_UNAVAILABLE broker=%s asset=%s market=%s operation=%s expiry=%s payout=%s",
-                    state.broker,s.pair,s.market,s.operationType,s.expiry,payout)
-        _persist_config()
-        return
     state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
     log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
     if payout*100<c.min_payout:
