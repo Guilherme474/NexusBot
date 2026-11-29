@@ -143,7 +143,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_regular_alias_payout_and_order_use_same_live_id_for_m1_and_m5(self):
         for expiration in (1, 5):
-            adapter, broker = self.adapter(catalog({"EURUSD": 1, "EURUSD-op": 90010}))
+            adapter, broker = self.adapter(catalog({"EURUSD-op": 90010}))
             broker.profits = {"EURUSD": {"turbo": 0},
                               "EURUSD-op": {"turbo": .85, "binary": .87}}
             await adapter.order_and_result("demo", "EUR/USD", "call", 2, expiration)
