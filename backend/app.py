@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 import cloud_engine
 from cloud_engine import (router as cloud_router, bind_executor, current_state,
                           ensure_worker, load_all_states, state, use_user, user_dir, user_states,
-                          _persist_config)
+                          _persist_config, activate_session_profile)
 from iq_option.main import Adapter as IQAdapter
 from exnova_adapter import Adapter as ExnovaAdapter
 from bullex_adapter import Adapter as BullexAdapter
@@ -312,10 +312,14 @@ async def broker_connect(code:str, body:BrokerLogin):
         _save_credentials(broker,body.email,body.password)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
-        state.broker=broker
-        state.config.mode=body.mode
+        # Preserve legacy active session under its original broker/account/mode key.
+        if not state.broker_account_key:
+            old_saved=_load_credentials(state.broker)
+            if old_saved:
+                state.broker_account_key=_broker_account_key(state.broker,old_saved["email"],state.config.mode)
+        account_key=_broker_account_key(broker,body.email,body.mode)
+        activate_session_profile(account_key,broker,body.mode)
         bind_executor(adapter)
-        state.broker_account_key=_broker_account_key(broker,body.email,body.mode)
         if body.mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,body.mode)
         _persist_config()
@@ -348,10 +352,13 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
         previous=state.executor
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
-        state.broker=broker
-        state.config.mode=mode
+        if not state.broker_account_key:
+            old_saved=_load_credentials(state.broker)
+            if old_saved:
+                state.broker_account_key=_broker_account_key(state.broker,old_saved["email"],state.config.mode)
+        account_key=_broker_account_key(broker,saved["email"],mode)
+        activate_session_profile(account_key,broker,mode)
         bind_executor(adapter)
-        state.broker_account_key=_broker_account_key(broker,saved["email"],mode)
         if mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,mode)
         _persist_config()
