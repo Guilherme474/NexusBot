@@ -23,8 +23,8 @@ class Bridge:
         self.broker = broker
 
     def call(self, method, path, *, payload=None, params=None, timeout=12):
-        url = os.getenv("SAFIRION_BRIDGE_URL", "").rstrip("/")
-        token = os.getenv("SAFIRION_BRIDGE_TOKEN", "")
+        url = (os.getenv("QUADCODE_BRIDGE_URL") or os.getenv("SAFIRION_BRIDGE_URL", "")).rstrip("/")
+        token = os.getenv("QUADCODE_BRIDGE_TOKEN") or os.getenv("SAFIRION_BRIDGE_TOKEN", "")
         if not url or not token:
             raise RuntimeError("Ponte de corretoras ainda não configurada no servidor")
         try:
@@ -108,8 +108,9 @@ class Adapter:
                 if not self._task or self._task.done():
                     self._task = asyncio.create_task(self._watchdog())
                 return self.status()
-            except Exception:
+            except Exception as exc:
                 self.connected = False
+                self.last_error = str(exc)[:240]
                 raise
 
     async def _watchdog(self):
