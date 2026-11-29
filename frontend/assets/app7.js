@@ -48,7 +48,7 @@ function renderTabs(force=false){
     const liveStatus=cloudStatus?.enabled?'EM EXECUÇÃO':String(cloudStatus?.session_status||'PAUSADA').replaceAll('_',' ');
     const visibleTrades=modo==='real'?liveTrades.map(tradeCloudParaUI):liveTrades;
     const archivedHtml=filtered.map((s,i)=>{
-      const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,filtered.length-i);
+      const trades=(s.trades||[]).map(tradeCloudParaUI),n=i+1;
       const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
       const sessionKey=String(s.id||s.date+'-'+n);
       return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
@@ -57,13 +57,13 @@ function renderTabs(force=false){
       <div class="history-block-head"><div><div class="card-title">SESSÃO ATUAL</div><small>Operações da sessão em andamento</small></div><span class="status-pill real">${liveStatus}</span></div>
       <div class="history">${visibleTrades.length?visibleTrades.map(itemTrade).join(''):'<div class="empty">Nenhuma operação registrada na sessão atual.</div>'}</div>
     </section>`;
-    body.innerHTML=(archivedHtml?'<details class="previous-sessions-group"><summary><div><div class="card-title">SESSÕES ANTERIORES DE HOJE</div><small>Resultados preservados ao iniciar novas sessões</small></div><span class="status-pill real">'+filtered.length+' sessões</span></summary><div class="previous-sessions-content">'+archivedHtml+'</div></details>':'')+currentHtml;
+    body.innerHTML=(archivedHtml?'<details class="previous-sessions-group"><summary><div><div class="card-title">SESSÕES ANTERIORES DE HOJE</div></div><span class="status-pill real">'+filtered.length+' sessões</span></summary><div class="previous-sessions-content">'+archivedHtml+'</div></details>':'')+currentHtml;
     return;
   }
   const groups={};
   for(const s of filtered){const date=String(s.date||'Data não informada');(groups[date]||(groups[date]=[])).push(s);}
   const savedHtml=Object.entries(groups).map(([date,list])=>`<div class="session-day"><div class="card-title saved-day-title">${date}</div>${list.map((s,i)=>{
-    const trades=(s.trades||[]).map(tradeCloudParaUI),n=s.number||Math.max(1,list.length-i);
+    const trades=(s.trades||[]).map(tradeCloudParaUI),n=i+1;
     const status=String(s.status||'ENCERRADA').replaceAll('_',' '),sign=Number(s.profit)>0?'+':'';
     const sessionKey=String(s.id||date+'-'+n);
     return `<details class="session-archive" data-session-key="${sessionKey}"><summary><strong>Sessão ${n}</strong><span>${status} • ${sign}${brl(s.profit)}</span></summary><div class="session-archive-content"><div class="history">${trades.length?trades.map(itemTrade).join(''):'<div class="empty">Nenhuma entrada registrada nesta sessão.</div>'}</div><button class="session-delete-btn" type="button" onclick="deleteSavedSession('${sessionKey}',event)">EXCLUIR SESSÃO</button></div></details>`;
