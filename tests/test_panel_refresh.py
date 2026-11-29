@@ -21,7 +21,7 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.user_token=engine._current_uid.set('panel-test')
         engine.user_states.clear()
-        engine.user_states['panel-test']=engine.State(uid='panel-test',enabled=True,config=engine.BotConfig(mode='real'),broker_balance=100)
+        engine.user_states['panel-test']=engine.State(uid='panel-test',enabled=True,broker='Exnova',config=engine.BotConfig(mode='real'),broker_balance=100,broker_account_key='account-A')
         engine._persist_config=Mock()
         self.release=threading.Event()
         self.started=threading.Event()
@@ -64,6 +64,13 @@ class PanelRefreshTests(unittest.IsolatedAsyncioTestCase):
         engine.state.broker_balance=900
         self.release.set();await engine.state.balance_refresh_task
         self.assertEqual(engine.state.broker_balance,900)
+        engine._persist_config.assert_not_called()
+
+    async def test_account_switch_cannot_accept_previous_account_balance(self):
+        await engine.get_state();await self.wait_for_read()
+        engine.state.broker_account_key="account-B"
+        self.release.set();await engine.state.balance_refresh_task
+        self.assertEqual(engine.state.broker_balance,100)
         engine._persist_config.assert_not_called()
 
     async def test_old_read_cannot_replace_new_trade_balance(self):
