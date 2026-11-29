@@ -14,8 +14,8 @@ function historyDateIso(value){
   if(m)return `${m[3]}-${m[2]}-${m[1]}`;
   const t=Date.parse(value);return Number.isFinite(t)?new Date(t).toISOString().slice(0,10):'';
 }
-function setHistoryArchiveDate(value){historyArchiveDateFilter=String(value||'');historyRenderKey='';renderTabs(true);}
-function clearHistoryArchiveDate(){setHistoryArchiveDate('');}
+async function setHistoryArchiveDate(value){historyArchiveDateFilter=String(value||'');globalThis.NEXUS_BOT_HISTORY_DATE=historyArchiveDateFilter;historyRenderKey='';if(cloudStatePromise)await cloudStatePromise.catch(()=>null);await syncCloudBotState();renderTabs(true);}
+function clearHistoryArchiveDate(){return setHistoryArchiveDate('');}
 function renderTabs(force=false){
   const ct=conta(),body=$('tabBody');
   if(historyRenderMode!==modo){historyRenderMode=modo;historyRenderKey='';force=true;}
