@@ -107,18 +107,25 @@ async function toggleBotExecutor(){
     if(!cloud?.enabled&&['ENVIANDO_ORDEM','ORDEM_RESULTADO'].includes(cloud?.execution?.stage)){
       throw new Error('Existe uma ordem anterior sem confirmação. Confira o histórico na corretora. Depois de 7 minutos do envio, vá em Sessão → Zerar sessão para liberar uma nova ativação. O registro anterior será arquivado; o resultado não será presumido.');
     }
-    let action='auto';
-    if(modo==='real'&&['PAUSED','RECOVERY_LIMIT'].includes(cloud?.session_status)&&Array.isArray(cloud.history)&&cloud.history.length){
-      const prefix=cloud.session_status==='RECOVERY_LIMIT'?'O limite de ciclos de recuperação foi atingido.':'Existe uma sessão REAL em andamento.';
-      action=confirm(prefix+'\n\nDeseja continuar essa sessão e manter o resultado acumulado e a recuperação de prejuízo?')?'continue':'new';
-    }else if(modo==='real'&&['STOP_WIN','STOP_LOSS'].includes(cloud?.session_status)){
-      const ok=confirm('A sessão anterior atingiu '+(cloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS')+'.\n\nMercado exige calma e controle emocional.\n\nDeseja realmente iniciar uma nova sessão?');
-      if(!ok)return;
-      action='new';
-    }
     if(typeof globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION!=='function')throw new Error('Atualize a página para validar a sessão Cloud.');
     await globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION();
+
+    // Connect/switch the broker first. The API activates the isolated profile
+    // for this exact broker login and DEMO/REAL mode.
     await garantirSessaoCorretora(modo);
+    const activeCloud=await adapterFetch('/api/state',{timeout:5000});
+    let action='auto';
+    const hasPreviousSession=!!activeCloud?.session_id;
+    const hasHistory=Array.isArray(activeCloud?.history)&&activeCloud.history.length>0;
+    if(activeCloud?.session_status==='STOP_WIN'||activeCloud?.session_status==='STOP_LOSS'){
+      const result=activeCloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS';
+      if(!confirm('A sessão '+modo.toUpperCase()+' anterior atingiu '+result+'.\n\nDeseja iniciar uma nova sessão independente?'))return;
+      action='new';
+    }else if(hasPreviousSession&&(activeCloud?.session_status==='PAUSED'||activeCloud?.session_status==='RECOVERY_LIMIT'||hasHistory)){
+      const reason=activeCloud.session_status==='RECOVERY_LIMIT'?'O limite de ciclos de recuperação foi atingido.':'Existe uma sessão '+modo.toUpperCase()+' anterior.';
+      action=confirm(reason+'\n\nDeseja continuar essa sessão, mantendo histórico, resultado acumulado e recuperação?\n\nOK = continuar. Cancelar = iniciar uma sessão nova.')?'continue':'new';
+    }
+
     const localCfg=cfg();
     const saved=await enviarConfigCloud();
     const savedCfg=saved?.config||{};
@@ -132,7 +139,7 @@ async function toggleBotExecutor(){
     autoRealArmado=modo==='real'&&!!r.enabled;
     autoDemoAtivo=modo==='demo'&&!!r.enabled;
     fila=[];
-    log('ok',`BOT ${modo.toUpperCase()} LIGADO NO NEXUS CLOUD.`);
+    log('ok',`BOT ${modo.toUpperCase()} LIGADO NO NEXUS Cloud.`);
     bip('ok');await syncCloudBotState();
   }catch(e){
     log('err',`Não foi possível ativar o BOT: ${e.message}`);
