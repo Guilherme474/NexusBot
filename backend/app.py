@@ -1,6 +1,8 @@
 """NEXUS Bot API: one authenticated Firebase account per runtime and vault."""
 import asyncio
+import hashlib
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -256,6 +258,32 @@ def _assert_safe_to_switch():
         raise HTTPException(409,"Aguarde a operação terminar e desative o Bot")
 
 
+def _broker_account_key(broker, email, mode):
+    identity=f"{str(broker).strip().casefold()}|{str(email).strip().casefold()}|{str(mode).strip().casefold()}"
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+async def _read_fresh_broker_balance(adapter, broker, mode):
+    ensure=getattr(adapter,"ensure_connected",None)
+    if callable(ensure):
+        await ensure(mode)
+    if broker=="IQ Option":
+        getter=getattr(adapter,"get_balance",None)
+        if not callable(getter):
+            raise RuntimeError("Leitor de saldo da IQ Option indisponível")
+        raw=await getter(mode)
+    else:
+        api=getattr(adapter,"api",None)
+        getter=getattr(api,"get_balance",None)
+        if not callable(getter):
+            raise RuntimeError(f"Leitor de saldo da {broker} indisponível")
+        raw=await asyncio.to_thread(getter)
+    value=float(raw)
+    if not math.isfinite(value) or value<0:
+        raise RuntimeError(f"A {broker} retornou um saldo inválido")
+    return round(value,2)
+
+
 @app.post("/api/broker/{code}/connect")
 async def broker_connect(code:str, body:BrokerLogin):
     broker=_broker_name(code)
@@ -263,12 +291,21 @@ async def broker_connect(code:str, body:BrokerLogin):
     previous=state.executor
     adapter=_selected_adapter(broker)
     try:
+        # A troca de login na mesma corretora precisa substituir a sessão, não
+        # reaproveitar o status/conexão anterior nem o saldo que ficou em cache.
+        state.broker_balance=None
+        state.broker_account_key=None
+        state.balance_refresh_at=0.0
         result=await adapter.connect(body.email,body.password,body.mode)
         _save_credentials(broker,body.email,body.password)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         state.broker=broker
+        state.config.mode=body.mode
         bind_executor(adapter)
+        state.broker_account_key=_broker_account_key(broker,body.email,body.mode)
+        if body.mode=="real":
+            state.broker_balance=await _read_fresh_broker_balance(adapter,broker,body.mode)
         _persist_config()
         if previous is not adapter and previous is not None:
             previous.email=previous.password=None
@@ -277,7 +314,7 @@ async def broker_connect(code:str, body:BrokerLogin):
             previous.connected=False
             if not isinstance(previous,(BullexAdapter,SafirionAdapter)):
                 previous.api=None
-        return result
+        return {**result,"broker_balance":state.broker_balance,"account_changed":True}
     except HTTPException:
         raise
     except Exception as exc:
@@ -292,12 +329,21 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     if not saved: raise HTTPException(404,f"Credenciais da {broker} ainda não foram salvas")
     adapter=_selected_adapter(broker)
     try:
+        state.broker_balance=None
+        state.broker_account_key=None
+        state.balance_refresh_at=0.0
         result=await adapter.connect(saved["email"],saved["password"],mode)
         previous=state.executor
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
-        state.broker=broker; bind_executor(adapter); _persist_config()
-        return result
+        state.broker=broker
+        state.config.mode=mode
+        bind_executor(adapter)
+        state.broker_account_key=_broker_account_key(broker,saved["email"],mode)
+        if mode=="real":
+            state.broker_balance=await _read_fresh_broker_balance(adapter,broker,mode)
+        _persist_config()
+        return {**result,"broker_balance":state.broker_balance,"account_changed":True}
     except Exception as exc:
         raise HTTPException(503,str(exc)) from exc
 
@@ -326,12 +372,20 @@ async def broker_disconnect(code:str):
             await adapter.disconnect()
         except Exception as exc:
             raise HTTPException(503,str(exc)) from exc
+        if state.executor is adapter:
+            state.broker_balance=None
+            state.broker_account_key=None
+            _persist_config()
         return {"ok":True}
     adapter.email=adapter.password=None
     adapter.connected=False
     adapter.api=None
     if adapter._task:
         adapter._task.cancel(); adapter._task=None
+    if state.executor is adapter:
+        state.broker_balance=None
+        state.broker_account_key=None
+        _persist_config()
     return {"ok":True}
 
 
