@@ -95,7 +95,14 @@ class Adapter:
     async def _watchdog(self):
         while self.email and self.password:
             await asyncio.sleep(5)
-            await self.refresh_status()
+            status = await self.refresh_status()
+            # Recover automatically after a transient Safirion WebSocket/status drop.
+            if not status.get("connected") and self.email and self.password:
+                try:
+                    await self.connect(self.email, self.password, self.mode)
+                except Exception:
+                    # Keep the watchdog alive and retry on the next interval.
+                    continue
 
     async def ensure_connected(self, mode=None):
         desired = mode or self.mode
