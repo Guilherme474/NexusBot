@@ -50,6 +50,9 @@ class Adapter:
         self._task = None
         self._lock = asyncio.Lock()
         self._quotes = {}
+        # Expose whether a Safirion request may have reached the broker.
+        # The cloud worker uses this to avoid pausing on pre-submission validation errors.
+        self.execution = {"stage": "IDLE", "submitted": False}
 
     @staticmethod
     def _allow(mode):
@@ -132,6 +135,7 @@ class Adapter:
 
     async def order_and_result(self, mode, asset, direction, amount, expiration,
                                operation_type="Binária", *, expires_at=None, min_payout=0):
+        self.execution = {"stage": "PREPARING_ORDER", "submitted": False}
         await self.ensure_connected(mode)
         if expires_at is None:
             raise RuntimeError("Vencimento do sinal NEXUS obrigatório na Safirion")
@@ -143,6 +147,10 @@ class Adapter:
                    "direction": str(direction).lower(), "amount": amount,
                    "expiration": expiration, "operation_type": operation_type,
                    "expires_at": int(expires_at), "min_payout": max(payout, min_payout)}
+        # From this point a transport timeout is ambiguous: the bridge may have
+        # accepted the request. Keep the fail-safe flag until its durable record
+        # proves that validation stopped before the broker submission.
+        self.execution = {"stage": "ORDER_REQUEST", "submitted": True}
         data = await asyncio.to_thread(self.api.call, "POST", "/order", payload=payload)
         deadline = time.monotonic() + expiration * 60 + 110
         while data.get("state") == "pending":
@@ -151,8 +159,14 @@ class Adapter:
             await asyncio.sleep(.5)
             data = await asyncio.to_thread(self.api.call, "GET", "/order/" + request_id)
         if data.get("state") != "done":
+            # Bridge state 'error' is only written before turbo.buy is called;
+            # 'uncertain' and a still-pending record may have reached the broker.
+            submitted = data.get("state") != "error"
+            self.execution = {"stage": "ORDER_RESULT", "submitted": submitted}
             raise RuntimeError(data.get("error") or "Resultado Safirion não confirmado")
+        self.execution = {"stage": "ORDER_RESULT", "submitted": True}
         result = data["result"]
         if not math.isfinite(float(result["profit"])):
             raise RuntimeError("Resultado Safirion inválido")
+        self.execution = {"stage": "FINALIZADO", "submitted": False}
         return result
