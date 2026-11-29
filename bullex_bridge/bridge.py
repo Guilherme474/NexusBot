@@ -77,7 +77,8 @@ def sync_assets(product=None):
         for raw_id, entry in (entries.items() if isinstance(entries, dict) else ()):
             if not isinstance(entry, dict):
                 continue
-            code = normalize(entry.get("name", "").split(".", 1)[-1])
+            name = entry.get("name")
+            code = normalize(name.split(".", 1)[-1]) if isinstance(name, str) else ""
             try:
                 active_id = int(raw_id)
             except (TypeError, ValueError):
