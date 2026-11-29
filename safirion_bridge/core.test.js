@@ -5,18 +5,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null}={}) {
+function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
-  const calls=[],shutdowns=[];
+  const calls=[],shutdowns=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
     const instance=shutdowns.length;shutdowns.push(0);
     const instrument={expiredAt:new Date(NOW+60000),profitPercent:()=>instrumentPayout};
     const active={id:1,activeId:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,
-      instruments:async()=>({getAvailableForBuyAt:()=>[instrument]})};
+      instruments:async()=>{if(catalogDelayMs)await new Promise(resolve=>setTimeout(resolve,catalogDelayMs));return {getAvailableForBuyAt:at=>at.getTime()>=NOW?[instrument]:[]};}};
     const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
       const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return Promise.resolve(order);};
-    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(NOW),
+    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=> (balanceTypes||[badMode?'real':'demo']).map((type,index)=>({id:bid+index,type,isMargin:false,amount:100,userId:uid}))}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
@@ -26,7 +26,7 @@ function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null}
       blitzOptions:async()=>({getActives:()=>[{...active,expirationTimes:[60,300]}],buy:(a,d,seconds,amount,balance)=>place(amount,d,balance)})};
     return sdk;
   };
-  const bridge=new Bridge(factory,{directory,now:()=>NOW,pollMs:1});
+  const bridge=new Bridge(factory,{directory,now:clock,pollMs:1});
   return {bridge,calls,directory,factory,shutdowns};
 }
 function order(id='1'.repeat(32)){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration:1,operation_type:'Binária',expires_at:NOW/1000+60,min_payout:.8};}
@@ -57,6 +57,13 @@ test('switching DEMO and REAL closes the previous Safirion session before openin
 });
 test('no fallback from demo to real',async t=>{const {bridge}=setup(t,{badMode:true});await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'demo'}));assert.equal(bridge.status(A).connected,false);});
 test('real mode is gated on server',async t=>{const {bridge}=setup(t);await assert.rejects(bridge.connect(A,{email:'a',password:'test',mode:'real'}),/REAL bloqueado/);});
+test('refreshes broker time after asynchronous instrument catalog loading',async t=>{
+ const {bridge,calls}=setup(t,{earlyMs:150,catalogDelayMs:250});
+ await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const req=order('e'.repeat(32));bridge.order(A,req);
+ const result=await done(bridge,A,req.request_id);
+ assert.equal(result.state,'done');assert.equal(calls.length,1);
+});
 test('missing exact asset or expiry blocks submission',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
  for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+64}].entries()){
