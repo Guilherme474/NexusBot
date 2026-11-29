@@ -15,27 +15,50 @@ const safirionBridge=new Bridge((email,password)=>ClientSdk.create(
   brokerName:'SAFIRION'
 });
 
+// Tenant-specific endpoints and platform IDs must come from verified platform
+// configuration. Never derive them from marketing domains or guess an ID.
 const QUADCODE_BROKERS=Object.freeze({
-  avalon:{name:'AVALON',domain:'avalonbroker.com'},
-  polarium:{name:'POLARIUM',domain:'polariumbroker.com'},
-  shiver:{name:'SHIVER BROKER',domain:'shiverbroker.com'},
-  broker10:{name:'BROKER 10',domain:'broker10.com'}
+  avalon:{name:'AVALON',prefix:'AVALON'},
+  polarium:{name:'POLARIUM',prefix:'POLARIUM'},
+  shiver:{name:'SHIVER BROKER',prefix:'SHIVER'},
+  broker10:{name:'BROKER 10',prefix:'BROKER10'}
 });
 const quadcodeBridges=new Map();
+function brokerConfig(code){
+  const broker=QUADCODE_BROKERS[code];
+  if(!broker)throw new BridgeError('Corretora não suportada',404);
+  const apiBase=process.env[broker.prefix+'_API_URL'];
+  const websocket=process.env[broker.prefix+'_WS_URL'];
+  const platformId=Number(process.env[broker.prefix+'_PLATFORM_ID']);
+  let api,ws;
+  try{api=new URL(apiBase);ws=new URL(websocket);}catch{
+    throw new BridgeError('Configuração técnica '+broker.name+' incompleta no servidor',503);
+  }
+  if(api.protocol!=='https:'||ws.protocol!=='wss:'||!api.hostname||!ws.hostname||
+     !Number.isSafeInteger(platformId)||platformId<=0||
+     !websocket.endsWith('/echo/websocket')){
+    throw new BridgeError('Configuração técnica '+broker.name+' inválida; conexão bloqueada',503);
+  }
+  return {broker,apiBase:api.toString().replace(/\/$/,''),websocket,platformId};
+}
 function getQuadcodeBridge(code){
-  const config=QUADCODE_BROKERS[code];
-  if(!config)throw new BridgeError('Corretora não suportada',404);
+  const config=brokerConfig(code);
   if(!quadcodeBridges.has(code)){
-    const apiBase='https://api.trade.'+config.domain;
-    const websocket='wss://ws.trade.'+config.domain+'/echo/websocket';
     const directory=join(process.env.QUADCODE_DATA_DIR||'/data/quadcode',code);
     const instance=new Bridge((email,password)=>ClientSdk.create(
-      websocket,605,new LoginPasswordAuthMethod(apiBase,email,password)),{
-      directory,realEnabled,brokerName:config.name
+      config.websocket,config.platformId,
+      new LoginPasswordAuthMethod(config.apiBase,email,password)),{
+      directory,realEnabled,brokerName:config.broker.name
     });
     quadcodeBridges.set(code,instance);
   }
   return quadcodeBridges.get(code);
+}
+function configurationStatus(){
+  return Object.fromEntries(Object.entries(QUADCODE_BROKERS).map(([code,broker])=>{
+    try{brokerConfig(code);return [code,{configured:true}];}
+    catch{return [code,{configured:false}];}
+  }));
 }
 
 function authorized(value='') {
@@ -61,8 +84,8 @@ http.createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/health'&&req.method==='GET'){
-      res.end(JSON.stringify({ok:true,service:'NEXUS Multi-Broker Bridge',version:'2.0.0',
-        brokers:['Safirion','Avalon','Polarium','Shiver Broker','Broker 10']}));
+      res.end(JSON.stringify({ok:true,service:'NEXUS Multi-Broker Bridge',version:'2.1.0',
+        brokers:{safirion:{configured:true},...configurationStatus()}}));
       return;
     }
     if(!authorized(req.headers.authorization))throw new BridgeError('Acesso não autorizado',401);
