@@ -934,11 +934,14 @@ def delete_archived_session(session_id:str):
     state.sessions=[x for x in state.sessions if str(x.get("id"))!=session_id]
     if len(state.sessions)==before: raise HTTPException(404,"Sessão não encontrada")
     # Renumber remaining archived sessions consecutively within each date.
-    counters={}
+    # Number sessions by occurrence: earliest start of each date is Session 1.
+    by_day={}
     for item in state.sessions:
-        day=str(item.get("date") or "")
-        counters[day]=counters.get(day,0)+1
-        item["number"]=counters[day]
+        by_day.setdefault(str(item.get("date") or ""),[]).append(item)
+    for day,items in by_day.items():
+        items.sort(key=lambda x: float(x.get("started_at") or x.get("ended_at") or 0))
+        for number,item in enumerate(items,1):
+            item["number"]=number
     _persist_config()
     return {"ok":True,"session_id":session_id}
 
