@@ -35,7 +35,7 @@ class BotConfig(BaseModel):
     entry_mode: Literal["FIXED","PERCENT"] = "FIXED"
     entry_percent: float = Field(1, gt=0, le=100)
     min_payout: float = Field(0, ge=0, le=100)
-    gale_level: int = Field(0, ge=0, le=2)
+    gale_level: int = Field(0, ge=0, le=1)
     gale_multiplier: float = Field(2, ge=1)
     loss_recovery_pct: float = Field(0, ge=0, le=100)
     stop_win: float = Field(0, ge=0)
