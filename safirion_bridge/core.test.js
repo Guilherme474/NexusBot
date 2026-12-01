@@ -16,7 +16,8 @@ function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,
       instruments:async()=>{if(catalogDelayMs)await new Promise(resolve=>setTimeout(resolve,catalogDelayMs));return {getAvailableForBuyAt:at=>at.getTime()>=NOW?[instrument]:[]};}};
     const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
       const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return Promise.resolve(order);};
-    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),\n      actives:async()=>({getActive:async id=>({id,isOtc:activeOtc,currencyLeftSide:String(ticker).slice(0,3),currencyRightSide:String(ticker).slice(3,6)})}),
+    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),
+      actives:async()=>({getActive:async id=>({id,isOtc:activeOtc,currencyLeftSide:String(ticker).slice(0,3),currencyRightSide:String(ticker).slice(3,6)})}),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=> (balanceTypes||[badMode?'real':'demo']).map((type,index)=>({id:bid+index,type,isMargin:false,amount:100,userId:uid}))}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
