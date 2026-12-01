@@ -12,11 +12,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import logging
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from fastapi import HTTPException
+
+log = logging.getLogger("nexus.auth")
 
 PROJECT_ID = "nexus-binary"
 CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
@@ -87,8 +90,10 @@ async def authenticated_uid(authorization):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Login NEXUS necessário")
     token = authorization[7:].strip()
+    stage = "firebase_certificates"
     try:
         uid, expires_at = await asyncio.to_thread(verify_id_token, token)
+        stage = "binary_entitlement"
         key = hashlib.sha256(token.encode()).hexdigest()
         if time.time() >= _access_cache.get(key, 0):
             if not await asyncio.to_thread(_check_access, token, uid):
@@ -103,10 +108,13 @@ async def authenticated_uid(authorization):
     except HTTPException:
         raise
     except urllib.error.HTTPError as exc:
+        log.warning("NEXUS_AUTH_HTTP_ERROR stage=%s status=%s", stage, exc.code)
         if exc.code in (401, 403):
             raise HTTPException(401, "Sessão NEXUS inválida") from exc
         raise HTTPException(503, "Verificação NEXUS indisponível") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        log.warning("NEXUS_AUTH_NETWORK_ERROR stage=%s reason_type=%s reason=%s", stage, type(reason).__name__, str(reason)[:180])
         raise HTTPException(503, "Verificação NEXUS indisponível") from exc
     except Exception as exc:
         raise HTTPException(401, "Token NEXUS inválido") from exc
