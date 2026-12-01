@@ -344,58 +344,54 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 #paneSessao .session-archive-content{display:flex;flex-direction:column;gap:10px}
 #paneSessao .session-delete-btn{align-self:flex-end;border:1px solid rgba(255,65,105,.38);border-radius:10px;background:rgba(255,65,105,.08);color:#ff527c;font-weight:700;font-size:11px;padding:9px 13px;min-height:36px}
 
-/* Settings overlay fix: keep the settings pane scrollable and remove the opaque full-screen black sheet behind it. */
-.drawer-backdrop.show{
+/* Secondary Bot screens must replace the home screen, never float transparently over it. */
+html.nexus-embedded .drawer-backdrop.show{
+  position:fixed!important;
+  inset:0!important;
+  display:flex!important;
   align-items:stretch!important;
-  justify-content:center!important;
-  padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))!important;
-  background:transparent!important;
+  justify-content:stretch!important;
+  padding:0!important;
+  background:var(--bg,#05070d)!important;
   -webkit-backdrop-filter:none!important;
   backdrop-filter:none!important;
+  z-index:100!important;
 }
-.drawer{
+html.nexus-embedded .drawer{
   width:100%!important;
-  max-width:430px!important;
+  max-width:none!important;
   height:100%!important;
   max-height:100%!important;
   min-height:0!important;
-  margin:0 auto!important;
-  align-self:stretch!important;
+  margin:0!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  background:var(--bg,#05070d)!important;
   display:flex!important;
   flex-direction:column!important;
   overflow:hidden!important;
-  background:transparent!important;
-  border:0!important;
-  box-shadow:none!important;
 }
-.drawer-body{
+html.nexus-embedded .drawer-body{
   display:block!important;
   flex:1 1 auto!important;
   min-height:0!important;
-  max-height:none!important;
   height:auto!important;
+  max-height:none!important;
   overflow-x:hidden!important;
   overflow-y:auto!important;
   overscroll-behavior:contain!important;
   -webkit-overflow-scrolling:touch!important;
-  padding:14px 14px calc(112px + env(safe-area-inset-bottom))!important;
-  background:transparent!important;
-  position:relative!important;
-  z-index:1!important;
-}
-#paneConfig,#paneSessao{background:transparent!important;min-height:0!important}
-
-/* Embedded inside Nexus Binary: reserve space for the host app's fixed bottom navigation. */
-html.nexus-embedded body{
-  padding-bottom:calc(148px + env(safe-area-inset-bottom))!important;
-}
-html.nexus-embedded .app{
-  padding-bottom:calc(168px + env(safe-area-inset-bottom))!important;
-}
-html.nexus-embedded .drawer-backdrop{
-  padding-bottom:calc(148px + env(safe-area-inset-bottom))!important;
-}
-html.nexus-embedded .drawer-body{
-  padding-bottom:calc(190px + env(safe-area-inset-bottom))!important;
+  padding:14px 14px calc(190px + env(safe-area-inset-bottom))!important;
   scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom))!important;
+  background:var(--bg,#05070d)!important;
+}
+html.nexus-embedded #paneSessao,
+html.nexus-embedded #paneConfig{
+  background:var(--bg,#05070d)!important;
+  min-height:100%!important;
+}
+html.nexus-embedded #paneSessao[style*="display: none"],
+html.nexus-embedded #paneConfig[style*="display: none"]{
+  display:none!important;
 }
