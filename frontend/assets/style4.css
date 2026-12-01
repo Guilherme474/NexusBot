@@ -348,3 +348,9 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 .drawer-backdrop.show{align-items:flex-start!important}
 .drawer{height:auto!important;max-height:100%!important;align-self:flex-start!important}
 .drawer-body{flex:0 1 auto!important;min-height:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 112px)!important;background:transparent!important}
+
+/* The settings sheet should not paint a full-height blue/black drawer behind the card. */
+.drawer-backdrop.show{background:rgba(0,0,0,.42)!important;backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important}
+.drawer{height:auto!important;min-height:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 100px)!important;background:transparent!important;border:0!important;box-shadow:none!important}
+.drawer-body{flex:0 1 auto!important;min-height:0!important;padding:14px 14px 0!important;background:transparent!important;overflow-y:auto!important}
+#paneConfig,#paneSessao{background:transparent!important}
