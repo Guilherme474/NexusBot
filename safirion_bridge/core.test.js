@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC'}={}) {
+function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC',activeOtc=String(ticker).toUpperCase().includes('OTC')}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const calls=[],shutdowns=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
@@ -16,7 +16,7 @@ function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,
       instruments:async()=>{if(catalogDelayMs)await new Promise(resolve=>setTimeout(resolve,catalogDelayMs));return {getAvailableForBuyAt:at=>at.getTime()>=NOW?[instrument]:[]};}};
     const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
       const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return Promise.resolve(order);};
-    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),
+    const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),\n      actives:async()=>({getActive:async id=>({id,isOtc:activeOtc,currencyLeftSide:String(ticker).slice(0,3),currencyRightSide:String(ticker).slice(3,6)})}),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=> (balanceTypes||[badMode?'real':'demo']).map((type,index)=>({id:bid+index,type,isMargin:false,amount:100,userId:uid}))}),
       positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
@@ -101,6 +101,15 @@ test('OTC ticker matching ignores broker punctuation differences without droppin
  const {bridge}=setup(t,{ticker:'AUDUSD_OTC'});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
  const quote=await bridge.payout(A,'AUD/USD-OTC','Binária',1,NOW/1000+60);
  assert.equal(quote.payout,.8);assert.equal(quote.expires_at,NOW/1000+60);
+});
+test('OTC ticker without suffix is matched only when Safirion canonical metadata confirms OTC',async t=>{
+ const {bridge}=setup(t,{ticker:'AUDUSD',activeOtc:true});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const quote=await bridge.payout(A,'AUD/USD-OTC','Binária',1,NOW/1000+60);
+ assert.equal(quote.expires_at,NOW/1000+60);
+});
+test('OTC lookup never falls back to the regular-market version of the same pair',async t=>{
+ const {bridge}=setup(t,{ticker:'AUDUSD',activeOtc:false});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ await assert.rejects(bridge.payout(A,'AUD/USD-OTC','Binária',1,NOW/1000+60),/indisponível/);
 });
 test('digital and blitz use their own Safirion product APIs',async t=>{
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
