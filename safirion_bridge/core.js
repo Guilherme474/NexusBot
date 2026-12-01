@@ -121,7 +121,8 @@ export class Bridge {
     if(binary)return {product:'BINARY',submit:()=>a.binaryOptions.buy(binary,b.direction,b.amount,a.balance)};
     const underlying=await this.digitalUnderlying(a,b.asset,now).catch(()=>null);
     if(underlying) {
-      const instrument=await this.timedInstrument({getActives:()=>[underlying]},b.asset,expiry,now).catch(()=>null);
+      const instruments=await bounded(underlying.instruments(),5000).catch(()=>null);
+      const instrument=instruments?.getAvailableForBuyAt(now).find(x=>x.expiredAt.getTime()===expiry*1000);
       if(instrument)return {product:'DIGITAL',submit:()=>a.digitalOptions.buySpotStrike(instrument,b.direction,b.amount,a.balance)};
     }
     const blitzActive=this.active(a.blitzOptions,b.asset,now);
