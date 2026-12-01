@@ -138,7 +138,26 @@ export class Bridge {
     const kind=type,code=normalize(asset),now=a.sdk.currentTime();
     if(!kind)throw new BridgeError('Tipo de opção não suportado pela Safirion',422);
     if(kind==='blitz') {
-      const api=await bounded(a.sdk.blitzOptions(),5000),matches=api.getActives().filter(x=>normalize(x.ticker)===code);
+      const api=await bounded(a.sdk.blitzOptions(),5000),source=api.getActives();
+      let matches=source.filter(x=>normalize(x.ticker)===code);
+      // Some product catalogs omit the OTC suffix. Resolve the broker's
+      // canonical active metadata and require the same currency pair + OTC flag.
+      if(!matches.length&&typeof a.sdk.actives==='function') {
+        const catalog=await bounded(a.sdk.actives(),5000);
+        const resolved=await Promise.all(source.map(async active=>{
+          const rawId=active.activeId??active.id,id=typeof rawId==='number'?rawId:Number(rawId);
+          if(!Number.isSafeInteger(id)||id<=0)return {active,canonical:null};
+          try{return {active,canonical:await catalog.getActive(id)};}catch{return {active,canonical:null};}
+        }));
+        matches=resolved.filter(({canonical})=>{
+          if(!canonical)return false;
+          const pair=normalize(String(canonical.currencyLeftSide||'')+String(canonical.currencyRightSide||''));
+          const requestedPair=code.replace(/OTC$/,'');
+          const requestedOtc=code.endsWith('OTC');
+          const canonicalOtc=canonical.isOtc??canonical.is_otc??canonical.otc;
+          return pair===requestedPair&&typeof canonicalOtc==='boolean'&&canonicalOtc===requestedOtc;
+        }).map(({active})=>active);
+      }
       if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em Blitz na Safirion`);
       const active=matches[0],seconds=expiration*60;
       if(active.isSuspended||!active.canBeBoughtAt(now))throw new BridgeError(`Ativo ${code} fechado na Safirion`);
