@@ -344,13 +344,43 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 #paneSessao .session-archive-content{display:flex;flex-direction:column;gap:10px}
 #paneSessao .session-delete-btn{align-self:flex-end;border:1px solid rgba(255,65,105,.38);border-radius:10px;background:rgba(255,65,105,.08);color:#ff527c;font-weight:700;font-size:11px;padding:9px 13px;min-height:36px}
 
-/* Remove the oversized empty drawer area beneath the settings card on mobile. */
-.drawer-backdrop.show{align-items:flex-start!important}
-.drawer{height:auto!important;max-height:100%!important;align-self:flex-start!important}
-.drawer-body{flex:0 1 auto!important;min-height:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 112px)!important;background:transparent!important}
-
-/* The settings sheet should not paint a full-height blue/black drawer behind the card. */
-.drawer-backdrop.show{background:rgba(0,0,0,.42)!important;backdrop-filter:blur(2px)!important;-webkit-backdrop-filter:blur(2px)!important}
-.drawer{height:auto!important;min-height:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 100px)!important;background:transparent!important;border:0!important;box-shadow:none!important}
-.drawer-body{flex:0 1 auto!important;min-height:0!important;padding:14px 14px 0!important;background:transparent!important;overflow-y:auto!important}
-#paneConfig,#paneSessao{background:transparent!important}
+/* Settings overlay fix: keep the settings pane scrollable and remove the opaque full-screen black sheet behind it. */
+.drawer-backdrop.show{
+  align-items:stretch!important;
+  justify-content:center!important;
+  padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))!important;
+  background:transparent!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+.drawer{
+  width:100%!important;
+  max-width:430px!important;
+  height:100%!important;
+  max-height:100%!important;
+  min-height:0!important;
+  margin:0 auto!important;
+  align-self:stretch!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+.drawer-body{
+  display:block!important;
+  flex:1 1 auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  height:auto!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  padding:14px 14px calc(112px + env(safe-area-inset-bottom))!important;
+  background:transparent!important;
+  position:relative!important;
+  z-index:1!important;
+}
+#paneConfig,#paneSessao{background:transparent!important;min-height:0!important}
