@@ -343,3 +343,8 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
 #paneSessao .previous-sessions-content .session-archive{width:100%;max-width:none;margin:0}
 #paneSessao .session-archive-content{display:flex;flex-direction:column;gap:10px}
 #paneSessao .session-delete-btn{align-self:flex-end;border:1px solid rgba(255,65,105,.38);border-radius:10px;background:rgba(255,65,105,.08);color:#ff527c;font-weight:700;font-size:11px;padding:9px 13px;min-height:36px}
+
+/* Remove the oversized empty drawer area beneath the settings card on mobile. */
+.drawer-backdrop.show{align-items:flex-start!important}
+.drawer{height:auto!important;max-height:100%!important;align-self:flex-start!important}
+.drawer-body{flex:0 1 auto!important;min-height:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 112px)!important;background:transparent!important}
