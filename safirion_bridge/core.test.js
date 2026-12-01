@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC',activeOtc=String(ticker).toUpperCase().includes('OTC'),availableProducts=['binary','digital','blitz']}={}) {
+function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC',activeOtc=String(ticker).toUpperCase().includes('OTC'),availableProducts=['binary','digital','blitz'],failOrder=false}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const calls=[],shutdowns=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
@@ -15,7 +15,7 @@ function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,
     const exactInstruments=[60,300].map(seconds=>({expiredAt:new Date(NOW+seconds*1000),profitPercent:()=>instrumentPayout}));
     const active={id:1,activeId:1,ticker,isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,
       instruments:async()=>{if(catalogDelayMs)await new Promise(resolve=>setTimeout(resolve,catalogDelayMs));return {getAvailableForBuyAt:at=>at.getTime()>=NOW?exactInstruments:[]};}};
-    const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});const order={id:123,activeId:1,price:amount};
+    const place=(amount,direction,balance)=>{calls.push({email,amount,balance:balance.id,direction});if(failOrder)return Promise.reject(new Error('broker order response lost'));const order={id:123,activeId:1,price:amount};
       const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return Promise.resolve(order);};
     const sdk={shutdown:async()=>{shutdowns[instance]++;},currentTime:()=>new Date(clock()),
       actives:async()=>({getActive:async id=>({id,isOtc:activeOtc,currencyLeftSide:String(ticker).slice(0,3),currencyRightSide:String(ticker).slice(3,6)})}),
@@ -139,6 +139,14 @@ test('binary remains the first choice when more than one product is available',a
  const req=order('9'.repeat(32),5);bridge.order(A,req);
  const result=await done(bridge,A,req.request_id);
  assert.equal(result.state,'done');assert.equal(result.product,'binary');assert.equal(result.fallback_used,false);assert.equal(calls.length,1);
+});
+
+test('does not try Digital or Blitz after the first buy call becomes ambiguous',async t=>{
+ const {bridge,calls}=setup(t,{availableProducts:['binary','digital','blitz'],failOrder:true});
+ await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const req=order('8'.repeat(32),5);bridge.order(A,req);
+ const result=await done(bridge,A,req.request_id);
+ assert.equal(result.state,'uncertain');assert.equal(result.product,'binary');assert.equal(calls.length,1);
 });
 test('concurrent account switches cannot change pending order ownership',async t=>{
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});bridge.account(A).busy=true;
