@@ -443,3 +443,16 @@ html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
     overflow:visible!important;
   }
 }
+
+
+/* Mobile home: compact every signal card proportionally while keeping the activation button in its original place. */
+@media(max-width:600px){
+  .home{gap:9px!important}
+  .nx-scanner{padding:14px!important}
+  .mode-switch{margin-top:10px!important;gap:7px!important}
+  .mode-btn{min-height:44px!important}
+  .signal-active-strip{padding:9px 12px!important}
+  .home>article.card>.card-body{gap:8px!important;padding:0 9px 9px!important}
+  .signal-box{padding:10px!important}
+  .signal-source{padding:11px!important}
+}
