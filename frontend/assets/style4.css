@@ -446,54 +446,15 @@ html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
   .home>article.card>.card-body{gap:6px!important}
 }
 
-
-/* Home screen balance: keep the execution control visually connected to the signal
-   and reduce oversized vertical blocks on compact/mobile screens. */
-.home{display:flex!important;flex-direction:column!important;gap:10px!important}
-.home>.nx-scanner{padding:14px!important}
-.home>.signal-active-strip{min-height:40px!important;padding:9px 13px!important}
-.home>article.card>.card-body{display:flex!important;flex-direction:column!important;gap:9px!important}
-.home>article.card .signal-current-group{padding:10px!important}
-.home>article.card .signal-current-group .card-title{margin-bottom:7px!important}
-.home>article.card .signal-top-group{gap:8px!important}
-.home>article.card .signal-top-group .signal-box{min-height:66px!important;padding:10px!important}
-.home>article.card .card-body .signal>.signal-box{min-height:68px!important;margin-top:8px!important;padding:10px!important}
-.home>article.card .signal-meta{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:8px!important}
-.home>article.card .signal-meta .chip{min-height:27px!important;padding:5px 9px!important;font-size:9px!important}
-.home>article.card .verdict{min-height:38px!important;margin:2px 0!important;padding:9px 12px!important}
-.home>article.card .executor-actions{display:flex!important;width:100%!important;margin:2px 0 0!important;padding:0!important}
-.home>article.card .executor-actions #botToggleBtn{width:100%!important;min-height:50px!important;height:50px!important;margin:0!important}
-.home>article.card .notice{margin-top:0!important}
-@media(max-width:480px){
- .home{gap:9px!important}
- .home>.nx-scanner{padding:12px!important}
- .home>.nx-scanner .mode-switch{margin-top:10px!important}
- .home>article.card .signal-top-group .signal-box{min-height:60px!important}
- .home>article.card .card-body .signal>.signal-box{min-height:60px!important}
- .home>article.card .executor-actions #botToggleBtn{min-height:48px!important;height:48px!important}
-}
-html[data-theme="light"] .home>article.card .executor-actions #botToggleBtn{color:#001b0d!important}
-
-
-/* Fine-tune home cards: restore comfortable card proportions after the compact layout. */
+/* Home layout: preserve original card/button dimensions; tune spacing only. */
 .home{gap:12px!important}
-.home>.nx-scanner{padding:15px!important}
-.home>.signal-active-strip{min-height:42px!important;padding:10px 14px!important}
-.home>article.card>.card-body{gap:13px!important;padding:0 14px 14px!important}
-.home>article.card .signal-current-group{padding:14px!important}
-.home>article.card .signal-current-group .card-title{margin-bottom:10px!important}
-.home>article.card .signal-top-group{gap:10px!important}
-.home>article.card .signal-top-group .signal-box{min-height:88px!important;padding:13px!important}
-.home>article.card .card-body .signal>.signal-box{min-height:94px!important;margin-top:10px!important;padding:13px!important}
-.home>article.card .signal-meta{gap:8px!important;margin-top:10px!important}
-.home>article.card .signal-meta .chip{min-height:30px!important;padding:6px 10px!important;font-size:10px!important}
-.home>article.card .verdict{min-height:44px!important;margin:4px 0!important;padding:11px 14px!important}
-.home>article.card .executor-actions{margin:5px 0 0!important}
-.home>article.card .executor-actions #botToggleBtn{min-height:50px!important;height:50px!important}
-@media(max-width:480px){
- .home{gap:11px!important}
- .home>.nx-scanner{padding:14px!important}
- .home>article.card>.card-body{gap:11px!important;padding:0 12px 13px!important}
- .home>article.card .signal-top-group .signal-box{min-height:80px!important}
- .home>article.card .card-body .signal>.signal-box{min-height:86px!important}
+.home>.nx-scanner{margin-bottom:0!important}
+.home>.signal-active-strip{margin:0!important}
+.home>article.card>.card-head{margin-bottom:9px!important}
+.home>article.card>.card-body{gap:12px!important}
+.home>article.card .signal-meta{gap:7px!important}
+.home>article.card .executor-actions{margin-top:4px!important}
+@media(max-width:430px){
+ .home{gap:10px!important}
+ .home>article.card>.card-body{gap:10px!important}
 }
