@@ -407,3 +407,21 @@ html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
   opacity:1!important;
   filter:none!important;
 }
+
+
+/* Selected broker card: fill the entire option, matching the selected M1/M5 control. */
+html.nexus-embedded #paneConfig .broker-choice.active,
+html.nexus-embedded #paneConfig .broker-choice.is-active,
+html.nexus-embedded #paneConfig .broker-choice[aria-pressed="true"]{
+  background:linear-gradient(145deg,#00e676 0%,#00b85e 100%)!important;
+  background-color:#00c968!important;
+  background-image:linear-gradient(145deg,#00e676 0%,#00b85e 100%)!important;
+  border:1px solid #00e676!important;
+  color:#001b0d!important;
+  box-shadow:0 0 18px rgba(0,230,118,.18)!important;
+}
+html.nexus-embedded #paneConfig .broker-choice.active span,
+html.nexus-embedded #paneConfig .broker-choice.is-active span,
+html.nexus-embedded #paneConfig .broker-choice[aria-pressed="true"] span{
+  color:#001b0d!important;
+}
