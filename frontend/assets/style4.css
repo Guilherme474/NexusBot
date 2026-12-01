@@ -395,3 +395,15 @@ html.nexus-embedded #paneSessao[style*="display: none"],
 html.nexus-embedded #paneConfig[style*="display: none"]{
   display:none!important;
 }
+
+
+/* Save settings uses the same green action treatment as the Bot activation button. */
+html.nexus-embedded #paneConfig #saveConfigBtn,
+html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
+  background:linear-gradient(145deg,#00e676,#00b85e)!important;
+  border:1px solid #00e676!important;
+  color:#001b0d!important;
+  box-shadow:0 10px 26px rgba(0,230,118,.12)!important;
+  opacity:1!important;
+  filter:none!important;
+}
