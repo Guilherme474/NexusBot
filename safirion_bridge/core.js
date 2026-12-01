@@ -117,7 +117,25 @@ export class Bridge {
   require(id) {const a=this.account(id);if(!a.sdk||!a.connected)throw new BridgeError('Safirion desconectada');return a;}
   balance(id) {const a=this.require(id);if(!Number.isFinite(a.balance.amount))throw new BridgeError('Saldo Safirion indisponível');return {balance:a.balance.amount,mode:a.mode};}
   async resolveOption(a,asset,type,expiration,expiresAt) {
-    const kind=normalizeOperationType(type),code=normalize(asset),now=a.sdk.currentTime();
+    const requested=normalizeOperationType(type);
+    if(!requested)throw new BridgeError('Tipo de opção não suportado pela Safirion',422);
+    // For NEXUS binary signals, use the first product that confirms the exact
+    // OTC asset and expiry. For M1/M5 the SDK represents short binary contracts
+    // through its Turbo facade; the user-facing operation remains Binária.
+    const priority=requested==='binary'?['binary','digital','blitz']:[requested];
+    const failures=[];
+    for(const candidate of priority) {
+      try {
+        const resolved=await this.resolveOptionSingle(a,asset,candidate,expiration,expiresAt);
+        return {...resolved,requestedKind:requested,fallbackUsed:candidate!==requested};
+      } catch(e) {
+        failures.push(`${candidate.toUpperCase()}: ${String(e?.message||'indisponível').slice(0,150)}`);
+      }
+    }
+    throw new BridgeError(`Ativo ${normalize(asset)} sem vencimento M${expiration} disponível em Binárias, Digital ou Blitz na Safirion. ${failures.join(' | ')}`);
+  }
+  async resolveOptionSingle(a,asset,type,expiration,expiresAt) {
+    const kind=type,code=normalize(asset),now=a.sdk.currentTime();
     if(!kind)throw new BridgeError('Tipo de opção não suportado pela Safirion',422);
     if(kind==='blitz') {
       const api=await bounded(a.sdk.blitzOptions(),5000),matches=api.getActives().filter(x=>normalize(x.ticker)===code);
@@ -235,6 +253,10 @@ export class Bridge {
       const observed=[];listener=p=>{observed.push(p);if(observed.length>100)observed.shift();};
       a.positions.subscribeOnUpdatePosition(listener);
       this.require(a.id);this.checkReal(b.mode);submitted=true;
+      // A modalidade fica registrada para auditoria. If the selected buy call
+      // becomes ambiguous, mark it uncertain; never submit a second product.
+      r.product=option.kind;
+      r.fallback_used=option.fallbackUsed===true;
       const order=await bounded(option.kind==='digital'
         ?option.api.buySpotStrike(option.instrument,b.direction,b.amount,a.balance)
         :option.kind==='blitz'
