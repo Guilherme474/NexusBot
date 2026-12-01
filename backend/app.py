@@ -106,19 +106,41 @@ def _credential_store():
         raise HTTPException(503, "Credenciais salvas indisponíveis; acesso bloqueado") from exc
 
 
-def _save_credentials(broker,email,password):
+def _save_credentials(broker,email,password,replace_unreadable=False):
     path=_vault_path()
-    store=_credential_store()
+    unreadable=False
+    try:
+        store=_credential_store()
+    except HTTPException:
+        if not replace_unreadable:
+            raise
+        # Only an explicit, successful broker login may replace an unreadable
+        # vault. The original encrypted bytes are retained as a backup.
+        store={}
+        unreadable=True
     store[broker]={"email":email,"password":password}
     path.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
     tmp=path.with_suffix(".tmp")
+    backup=None
     try:
         with open(tmp,"wb") as fh:
             os.chmod(tmp,0o600)
             fh.write(_cipher().encrypt(json.dumps(store).encode()))
             fh.flush(); os.fsync(fh.fileno())
-        os.replace(tmp,path)
+        if unreadable and path.exists():
+            backup=path.with_name(f"{path.name}.unreadable-{time.time_ns()}.bak")
+            os.replace(path,backup)
+        try:
+            os.replace(tmp,path)
+        except Exception:
+            if backup is not None and backup.exists() and not path.exists():
+                os.replace(backup,path)
+            raise
     except Exception as exc:
+        try:
+            if tmp.exists(): tmp.unlink()
+        except Exception:
+            pass
         raise HTTPException(503, "Falha ao salvar credenciais") from exc
 
 
@@ -126,17 +148,18 @@ def _load_credentials(broker):
     return _credential_store().get(broker)
 
 
-def _selected_adapter(broker):
+def _selected_adapter(broker,load_saved=True):
     key=next((k for k,(name,_) in BROKERS.items() if name==broker),None)
     if key is None:
         raise HTTPException(404, "Corretora indisponível")
     if key not in state.adapters:
         state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion") else BROKERS[key][1]()
-        saved=_load_credentials(broker)
-        if saved:
-            state.adapters[key].email=saved.get("email")
-            state.adapters[key].password=saved.get("password")
-            state.adapters[key].mode=state.config.mode
+        if load_saved:
+            saved=_load_credentials(broker)
+            if saved:
+                state.adapters[key].email=saved.get("email")
+                state.adapters[key].password=saved.get("password")
+                state.adapters[key].mode=state.config.mode
     return state.adapters[key]
 
 
@@ -305,16 +328,22 @@ async def broker_connect(code:str, body:BrokerLogin):
     broker=_broker_name(code)
     _assert_safe_to_switch()
     previous=state.executor
-    old_saved=_load_credentials(state.broker)
+    try:
+        old_saved=_load_credentials(state.broker)
+    except HTTPException:
+        # An unreadable old vault must not block a fresh, user-submitted login.
+        old_saved=None
     old_email=getattr(previous,"email",None) or (old_saved or {}).get("email")
     if not state.broker_account_key and old_email:
         state.broker_account_key=_broker_account_key(state.broker,old_email,state.config.mode)
-    adapter=_selected_adapter(broker)
+    # Do not hydrate this adapter from the unreadable vault before authenticating
+    # the credentials explicitly submitted in this request.
+    adapter=_selected_adapter(broker,load_saved=False)
     try:
         # A troca de login na mesma corretora precisa substituir a sessão, não
         # reaproveitar o status/conexão anterior nem o saldo que ficou em cache.
         result=await adapter.connect(body.email,body.password,body.mode)
-        _save_credentials(broker,body.email,body.password)
+        _save_credentials(broker,body.email,body.password,replace_unreadable=True)
         if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
             await previous.disconnect()
         account_key=_broker_account_key(broker,body.email,body.mode)
