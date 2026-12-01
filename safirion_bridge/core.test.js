@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC',activeOtc=String(ticker).toUpperCase().includes('OTC'),availableProducts=['binary']}={}) {
+function setup(t,{badMode=false,profit=18,instrumentPayout=80,balanceTypes=null,catalogDelayMs=0,earlyMs=0,ticker='EURUSD-OTC',activeOtc=String(ticker).toUpperCase().includes('OTC'),availableProducts=['binary','digital','blitz']}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const calls=[],shutdowns=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
