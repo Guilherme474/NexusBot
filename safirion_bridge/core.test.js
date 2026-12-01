@@ -54,11 +54,13 @@ test('waits for the exact M1 entry boundary before reading available instruments
  const result=await done(bridge,A,req.request_id);
  assert.equal(result.state,'done');assert.equal(calls.length,1);
 });
-test('missing exact asset, expiry or payout blocks submission',async t=>{
+test('missing exact asset or expiry blocks submission; payout metadata never gates an approved signal',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
- for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+65},{min_payout:.9}].entries()){
+ for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+65}].entries()){
  const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
  assert.equal(calls.length,0);
+ const approved={...order('3'.repeat(32)),min_payout:.99};bridge.order(A,approved);
+ assert.equal((await done(bridge,A,approved.request_id)).state,'done');assert.equal(calls.length,1);
 });
 
 test('falls back from Binary to Digital for the exact M5 expiry',async t=>{
