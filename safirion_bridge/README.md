@@ -4,7 +4,7 @@ A separate SDK instance, selected balance, connection state and order journal be
 
 The official Quadcode JavaScript SDK is pinned to 1.3.26. Safirion's public `/v1/endpoints` response verified `https://api.trade.safirion.com` and `wss://ws.trade.safirion.com/echo/websocket`. The public client configuration declares platform 605. This establishes protocol grounding, not a completed live login/order test.
 
-Supports NEXUS binary/turbo M1 and M5 signals, demo and real balances, exact asset names including OTC, exact signal expirations and the existing NEXUS Gale/stops/recovery settings. Digital and Blitz orders fail explicitly. No substitution of assets, account types or expirations. Broker-confirmed zero net refunds stop the cycle as DRAW; earlier losses still count in cycle net P/L.
+Supports NEXUS M1 and M5 signals with automatic product fallback for binary signals: Binary (Turbo facade for short M1/M5 contracts) → Digital → Blitz. Each product is checked against the exact OTC asset, current purchase window and exact scheduled expiry before an order is sent. It never changes the asset, direction, account type or requested expiry. If a buy call has started and its response is ambiguous, the bridge does not submit another product; the order is marked uncertain for reconciliation. Broker-confirmed zero net refunds stop the cycle as DRAW; earlier losses still count in cycle net P/L.
 
 ## Deployment
 
