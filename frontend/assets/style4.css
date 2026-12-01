@@ -185,9 +185,13 @@ html[data-theme="light"] #paneConfig .field,html[data-theme="light"] #paneConfig
 #paneConfig .stop-dual-card .stop-mode-row>button.active,
 #paneConfig .stop-dual-card .stop-mode-row>button.is-active,
 #paneConfig .stop-dual-card .stop-mode-row>button[aria-pressed="true"],
-#paneConfig .broker-choice.active,#marketSegment button.active{
+#paneConfig .broker-choice.active,
+#paneConfig .broker-choice.is-active,
+#paneConfig .broker-choice[aria-pressed="true"],
+#marketSegment button.active{
   background:linear-gradient(135deg,rgba(0,230,118,.22),rgba(0,110,55,.12))!important;
   background-color:#032012!important;
+  background-image:linear-gradient(135deg,rgba(0,230,118,.22),rgba(0,110,55,.12))!important;
   color:#00e676!important;
   border:1px solid rgba(0,230,118,.48)!important;
   box-shadow:none!important;
@@ -195,7 +199,7 @@ html[data-theme="light"] #paneConfig .field,html[data-theme="light"] #paneConfig
 #paneConfig .entry-mode-line>button:not(.active),
 #paneConfig .stop-dual-card .stop-mode-row>button:not(.active),
 #paneConfig .recovery-segment button:not(.active),
-#paneConfig .broker-choice:not(.active){
+#paneConfig .broker-choice:not(.active):not(.is-active):not([aria-pressed="true"]){
   background:#030805!important;
   background-image:none!important;
   color:#a7b3aa!important;
@@ -406,22 +410,4 @@ html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
   box-shadow:0 10px 26px rgba(0,230,118,.12)!important;
   opacity:1!important;
   filter:none!important;
-}
-
-
-/* Selected broker card: fill the entire option, matching the selected M1/M5 control. */
-html.nexus-embedded #paneConfig .broker-choice.active,
-html.nexus-embedded #paneConfig .broker-choice.is-active,
-html.nexus-embedded #paneConfig .broker-choice[aria-pressed="true"]{
-  background:linear-gradient(145deg,#00e676 0%,#00b85e 100%)!important;
-  background-color:#00c968!important;
-  background-image:linear-gradient(145deg,#00e676 0%,#00b85e 100%)!important;
-  border:1px solid #00e676!important;
-  color:#001b0d!important;
-  box-shadow:0 0 18px rgba(0,230,118,.18)!important;
-}
-html.nexus-embedded #paneConfig .broker-choice.active span,
-html.nexus-embedded #paneConfig .broker-choice.is-active span,
-html.nexus-embedded #paneConfig .broker-choice[aria-pressed="true"] span{
-  color:#001b0d!important;
 }
