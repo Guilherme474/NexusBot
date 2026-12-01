@@ -47,7 +47,8 @@ function nexusSetUser(uid){if(globalThis.NEXUS_BOT_UID!==uid){globalThis.NEXUS_B
       nexusSetUser(data.uid);request.resolve(request.cloudSession?data:data.token);
     }
     window.addEventListener('message',function(event){
-      if(!PARENT_ORIGINS.has(event.origin)||event.source!==window.parent)return;
+      // Only the exact parent browsing context may answer this request.
+      if(event.source!==window.parent)return;
       const data=event.data;
       if(!pending||data?.type!=='NEXUS_BOT_AUTH_RESPONSE'||data.requestId!==pending.id)return;
       if(data.error){finish(authBridgeError(data.error));return;}
@@ -62,9 +63,7 @@ function nexusSetUser(uid){if(globalThis.NEXUS_BOT_UID!==uid){globalThis.NEXUS_B
       const request=pending={id,promise,resolve,reject,cloudSession};
       const send=()=>{
         const message={type:'NEXUS_BOT_AUTH_REQUEST',requestId:id,cloudSession};
-        for(const origin of TARGET_PARENT_ORIGINS){
-          try{window.parent.postMessage(message,origin);}catch(_){}
-        }
+        try{window.parent.postMessage(message,'*');}catch(_){}
       };
       request.timeout=setTimeout(()=>finish('Tempo esgotado ao validar a conta no Nexus Binary. Feche e abra novamente a aba do Bot dentro do Nexus.'),8000);
       request.retry=setInterval(send,400);
