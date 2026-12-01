@@ -139,13 +139,25 @@ export class Bridge {
     const api=await bounded(sdkProduct==='digital'?a.sdk.digitalOptions():sdkProduct==='binary'?a.sdk.binaryOptions():a.sdk.turboOptions(),5000);
     const source=kind==='digital'?api.getUnderlyingsAvailableForTradingAt(now):api.getActives();
     let matches=source.filter(x=>normalize(x.ticker)===code);
-    // Digital underlyings may expose only activeId, not ticker.
-    if(kind==='digital'&&!matches.length&&typeof a.sdk.actives==='function') {
+    // The Turbo/Binary SDK catalog can omit the OTC suffix from its ticker.
+    // Resolve the candidate's canonical active metadata and require BOTH
+    // currency sides and the broker's isOtc flag to match. Never cross-match
+    // an OTC signal to a regular-market instrument (or vice versa).
+    if(!matches.length&&typeof a.sdk.actives==='function') {
       const catalog=await bounded(a.sdk.actives(),5000);
-      const resolved=await Promise.all(source.map(async underlying=>({
-        underlying,active:await catalog.getActive(underlying.activeId)
-      })));
-      matches=resolved.filter(x=>normalize(x.active?.ticker)===code).map(x=>x.underlying);
+      const resolved=await Promise.all(source.map(async instrumentActive=>{
+        const id=instrumentActive.activeId??instrumentActive.id;
+        if(!Number.isInteger(id))return {instrumentActive,canonical:null};
+        try{return {instrumentActive,canonical:await catalog.getActive(id)};}
+        catch{return {instrumentActive,canonical:null};}
+      }));
+      matches=resolved.filter(({canonical})=>{
+        if(!canonical)return false;
+        const pair=normalize(String(canonical.currencyLeftSide||'')+String(canonical.currencyRightSide||''));
+        const requestedPair=code.replace(/OTC$/,'');
+        const requestedOtc=code.endsWith('OTC');
+        return pair===requestedPair&&canonical.isOtc===requestedOtc;
+      }).map(({instrumentActive})=>instrumentActive);
     }
     if(matches.length!==1) {
       console.warn('[SAFIRION_ACTIVE_LOOKUP]',JSON.stringify({
