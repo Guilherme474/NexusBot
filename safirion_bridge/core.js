@@ -147,7 +147,16 @@ export class Bridge {
       })));
       matches=resolved.filter(x=>normalize(x.active?.ticker)===code).map(x=>x.underlying);
     }
-    if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em ${kind} na Safirion`);
+    if(matches.length!==1) {
+      console.warn('[SAFIRION_ACTIVE_LOOKUP]',JSON.stringify({
+        requested:code,kind,count:source.length,
+        returned:source.slice(0,100).map(x=>({
+          ticker:x?.ticker??null,symbol:x?.symbol??null,name:x?.name??null,
+          id:x?.id??null,activeId:x?.activeId??null,isOtc:x?.isOtc??x?.is_otc??null
+        }))
+      }));
+      throw new BridgeError(`Ativo ${code} indisponível em ${kind} na Safirion`);
+    }
     const active=matches[0];
     if(active.isSuspended)throw new BridgeError(`Ativo ${code} fechado na Safirion`);
     const instruments=await bounded(active.instruments(),5000);
