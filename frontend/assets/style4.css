@@ -446,3 +446,35 @@ html.nexus-embedded #paneConfig #saveConfigBtn:disabled{
   .btn{min-height:38px!important}
   .home>article.card>.card-body{gap:6px!important}
 }
+
+
+/* Mobile home: enable vertical page scrolling without changing the original component sizing. */
+@media(max-width:600px){
+  html,body{
+    height:auto!important;
+    min-height:100%!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+  }
+  body{overscroll-behavior-y:contain!important}
+  .app{
+    height:auto!important;
+    min-height:100dvh!important;
+    overflow:visible!important;
+    padding-bottom:calc(88px + env(safe-area-inset-bottom))!important;
+  }
+  .home{
+    flex:0 0 auto!important;
+    min-height:auto!important;
+    overflow:visible!important;
+  }
+  .home>article.card{
+    flex:0 0 auto!important;
+    min-height:auto!important;
+    overflow:visible!important;
+  }
+  .home>article.card>.card-body{
+    min-height:auto!important;
+    overflow:visible!important;
+  }
+}
