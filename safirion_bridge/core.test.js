@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {Bridge,netResult,validateOrder} from './core.js';
+import {Bridge,netResult,validateOrder,normalize} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
 function setup(t,{badMode=false,profit=18,earlyMs=0}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -63,3 +63,5 @@ test('concurrent account switches cannot change pending order ownership',async t
  const {bridge}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});bridge.account(A).busy=true;
  await assert.rejects(bridge.connect(A,{email:'b',password:'test',mode:'demo'}),/Aguarde/);await assert.rejects(bridge.disconnect(A),/Aguarde/);
 });
+
+test('Safirion symbol matching ignores broker separator differences but preserves OTC identity',()=>{assert.equal(normalize('EUR/USD OTC'),normalize('EURUSD-OTC'));assert.equal(normalize('EUR/USD'),normalize('EURUSD'));assert.notEqual(normalize('EURUSD'),normalize('EURUSD-OTC'));});
