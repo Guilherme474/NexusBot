@@ -5,24 +5,35 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Bridge,netResult,validateOrder,normalize} from './core.js';
 const A='a'.repeat(64),B='b'.repeat(64),NOW=1800000000000;
-function setup(t,{badMode=false,profit=18,earlyMs=0}={}) {
+function setup(t,{badMode=false,profit=18,earlyMs=0,available='BINARY'}={}) {
   const directory=mkdtempSync(join(tmpdir(),'safirion-test-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
   const calls=[],wallStart=Date.now(),clock=()=>NOW-earlyMs+(Date.now()-wallStart);
   const factory=async email=>{
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
+    const active={id:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,
+      canBeBoughtAt:()=>true,
+      instruments:async()=>({getAvailableForBuyAt:now=>[60,300].map(seconds=>({expiredAt:new Date(now.getTime()+seconds*1000),profitPercent:()=>80}))})};
+    const makeBuy=product=>(...args)=>{
+      const amount=product==='BLITZ'?args[3]:args[2],balance=args[product==='BLITZ'?4:3],direction=args[1];
+      calls.push({email,product,amount,balance:balance.id,direction});
+      const order={id:123,activeId:1,price:amount};
+      const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};
+      positions.push(position);listener?.(position);return order;
+    };
     const sdk={shutdown:async()=>{},currentTime:()=>new Date(clock()),
       wsConnectionState:async()=>({subscribeOnStateChanged(){}}),
       balances:async()=>({getBalances:()=>[{id:bid,type:badMode?'real':'demo',isMargin:false,amount:100,userId:uid}]}),
-      positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}}),
-      turboOptions:async()=>({getActives:()=>[{id:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,canBeBoughtAt:()=>true,instruments:async()=>({getAvailableForBuyAt:()=>[{expiredAt:new Date(NOW+60000),profitPercent:()=>80}]})}],
-        buy:async(i,d,amount,balance)=>{calls.push({email,amount,balance:balance.id,direction:d});const order={id:123,activeId:1,price:amount};
-          const position={status:'closed',balanceId:bid,activeId:1,orderIds:[123],invest:amount,closeProfit:profit};positions.push(position);listener?.(position);return order;}})};
+      actives:async()=>({getActive:async()=>({ticker:'EURUSD-OTC'})}),
+      binaryOptions:async()=>({getActives:()=>available==='BINARY'?[active]:[],buy:makeBuy('BINARY')}),
+      digitalOptions:async()=>({getUnderlyingsAvailableForTradingAt:()=>available==='DIGITAL'?[{activeId:1,ticker:'EURUSD-OTC',instruments:active.instruments}]:[],buySpotStrike:makeBuy('DIGITAL')}),
+      blitzOptions:async()=>({getActives:()=>available==='BLITZ'?[{...active,expirationTimes:[60,300]}]:[],buy:makeBuy('BLITZ')}),
+      positions:async()=>({getAllPositions:()=>positions,getPositionsHistory:()=>({getPositions:()=>[]}),subscribeOnUpdatePosition:f=>{listener=f;},unsubscribeOnUpdatePosition:()=>{listener=null;}})};
     return sdk;
   };
   const bridge=new Bridge(factory,{directory,now:clock,pollMs:1});
   return {bridge,calls,directory,factory};
 }
-function order(id='1'.repeat(32)){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration:1,operation_type:'Binária',expires_at:NOW/1000+60,min_payout:.8};}
+function order(id='1'.repeat(32),expiration=1){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration,operation_type:'Binária',expires_at:NOW/1000+expiration*60,min_payout:.8};}
 async function done(bridge,id,req){for(let i=0;i<50;i++){const r=bridge.orderStatus(id,req);if(r.state!=='pending')return r;await new Promise(r=>setTimeout(r,2));}assert.fail('pending');}
 test('two customers have independent accounts, balances and identical request IDs',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});await bridge.connect(B,{email:'b',password:'test',mode:'demo'});
@@ -48,6 +59,17 @@ test('missing exact asset, expiry or payout blocks submission',async t=>{
  for(const [i,extra] of [{asset:'EURUSD'},{expires_at:NOW/1000+65},{min_payout:.9}].entries()){
  const req={...order(String(i+1).repeat(32)),...extra};bridge.order(A,req);assert.equal((await done(bridge,A,req.request_id)).state,'error');}
  assert.equal(calls.length,0);
+});
+
+test('falls back from Binary to Digital for the exact M5 expiry',async t=>{
+ const {bridge,calls}=setup(t,{available:'DIGITAL'});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const req=order('d'.repeat(32),5);bridge.order(A,req);const result=await done(bridge,A,req.request_id);
+ assert.equal(result.state,'done');assert.equal(result.product,'DIGITAL');assert.equal(calls.length,1);assert.equal(calls[0].product,'DIGITAL');
+});
+test('falls back from Binary and Digital to Blitz only for the exact M5 duration',async t=>{
+ const {bridge,calls}=setup(t,{available:'BLITZ'});await bridge.connect(A,{email:'a',password:'test',mode:'demo'});
+ const req=order('e'.repeat(32),5);bridge.order(A,req);const result=await done(bridge,A,req.request_id);
+ assert.equal(result.state,'done');assert.equal(result.product,'BLITZ');assert.equal(calls.length,1);assert.equal(calls[0].product,'BLITZ');
 });
 test('result cannot belong to another account/order; refund is zero net',()=>{
  const o={id:9,activeId:1,price:10},p={status:'closed',balanceId:11,orderIds:[9],activeId:1,invest:10,closeProfit:10};
