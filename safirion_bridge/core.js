@@ -9,7 +9,7 @@ export async function bounded(promise, ms, message='Safirion sem resposta') {
   try { return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new BridgeError(message)),ms);})]); }
   finally { clearTimeout(timer); }
 }
-export function normalize(value) { return String(value||'').toUpperCase().replace(/[ /]/g,''); }
+export function normalize(value) { return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
 export function validateOrder(b) {
   if (!b || !/^[a-f0-9]{32}$/.test(b.request_id||'') || !['demo','real'].includes(b.mode) ||
       !['call','put'].includes(b.direction) || ![1,5].includes(b.expiration) ||
