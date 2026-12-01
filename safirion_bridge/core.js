@@ -146,8 +146,9 @@ export class Bridge {
     if(!matches.length&&typeof a.sdk.actives==='function') {
       const catalog=await bounded(a.sdk.actives(),5000);
       const resolved=await Promise.all(source.map(async instrumentActive=>{
-        const id=instrumentActive.activeId??instrumentActive.id;
-        if(!Number.isInteger(id))return {instrumentActive,canonical:null};
+        const rawId=instrumentActive.activeId??instrumentActive.id;
+        const id=typeof rawId==='number'?rawId:Number(rawId);
+        if(!Number.isSafeInteger(id)||id<=0)return {instrumentActive,canonical:null};
         try{return {instrumentActive,canonical:await catalog.getActive(id)};}
         catch{return {instrumentActive,canonical:null};}
       }));
@@ -156,7 +157,8 @@ export class Bridge {
         const pair=normalize(String(canonical.currencyLeftSide||'')+String(canonical.currencyRightSide||''));
         const requestedPair=code.replace(/OTC$/,'');
         const requestedOtc=code.endsWith('OTC');
-        return pair===requestedPair&&canonical.isOtc===requestedOtc;
+        const canonicalOtc=canonical.isOtc??canonical.is_otc??canonical.otc;
+        return pair===requestedPair&&typeof canonicalOtc==='boolean'&&canonicalOtc===requestedOtc;
       }).map(({instrumentActive})=>instrumentActive);
     }
     if(matches.length!==1) {
