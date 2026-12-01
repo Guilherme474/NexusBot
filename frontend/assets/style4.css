@@ -384,3 +384,18 @@ html[data-theme="light"] #paneSessao .session-archive>summary strong{color:#2530
   z-index:1!important;
 }
 #paneConfig,#paneSessao{background:transparent!important;min-height:0!important}
+
+/* Embedded inside Nexus Binary: reserve space for the host app's fixed bottom navigation. */
+html.nexus-embedded body{
+  padding-bottom:calc(148px + env(safe-area-inset-bottom))!important;
+}
+html.nexus-embedded .app{
+  padding-bottom:calc(168px + env(safe-area-inset-bottom))!important;
+}
+html.nexus-embedded .drawer-backdrop{
+  padding-bottom:calc(148px + env(safe-area-inset-bottom))!important;
+}
+html.nexus-embedded .drawer-body{
+  padding-bottom:calc(190px + env(safe-area-inset-bottom))!important;
+  scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom))!important;
+}
