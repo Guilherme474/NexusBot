@@ -140,13 +140,13 @@ class Adapter:
         return payout
 
     async def order_and_result(self, mode, asset, direction, amount, expiration,
-                               operation_type="Binária", *, expires_at=None):
+                               operation_type="Binária", *, expires_at=None, min_payout=None):
         await self.ensure_connected(mode)
         if expires_at is None:
             raise RuntimeError("Vencimento do sinal NEXUS obrigatório na Safirion")
-        payout = self._quotes.get((asset, operation_type))
-        if payout is None:
-            payout = await self.payout(asset, operation_type)
+        # Payout is informational/policy-only. Order admission must rely on the
+        # broker's exact live product + expiry check in the bridge, not on a
+        # separate quote request that can be stale or unavailable before entry.
         request_id = uuid.uuid4().hex
         payload = {"request_id": request_id, "mode": mode, "asset": asset,
                    "direction": str(direction).lower(), "amount": amount,
