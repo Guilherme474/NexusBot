@@ -159,7 +159,11 @@ async def authorize_user(request:Request, call_next):
             state.auth_until=min(float(expires_at),time.time()+60)
             if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
                 state.status="AGUARDANDO SINAL DO NEXUS"
-            _bootstrap_user()
+            # Loading the broker adapter decrypts the credential vault. Do not
+            # make read-only state/config requests depend on that vault being
+            # available; initialize it only for operations that need a broker.
+            if path in ("/api/start", "/api/session/reset-real"):
+                _bootstrap_user()
             response=await call_next(request)
         response.headers["Cache-Control"]="no-store"
         return response
