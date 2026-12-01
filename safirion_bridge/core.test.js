@@ -12,7 +12,7 @@ function setup(t,{badMode=false,profit=18,earlyMs=0,available='BINARY'}={}) {
     let listener;const bid=email==='a'?11:22,uid=email==='a'?101:202,positions=[];
     const active={id:1,ticker:'EURUSD-OTC',isSuspended:false,profitCommissionPercent:20,
       canBeBoughtAt:()=>true,
-      instruments:async()=>({getAvailableForBuyAt:now=>[60,300].map(seconds=>({expiredAt:new Date(now.getTime()+seconds*1000),profitPercent:()=>80}))})};
+      instruments:async()=>({getAvailableForBuyAt:now=>[60,300].map(seconds=>({expiredAt:new Date(NOW+seconds*1000),profitPercent:()=>80}))})};
     const makeBuy=product=>(...args)=>{
       const amount=product==='BLITZ'?args[3]:args[2],balance=args[product==='BLITZ'?4:3],direction=args[1];
       calls.push({email,product,amount,balance:balance.id,direction});
