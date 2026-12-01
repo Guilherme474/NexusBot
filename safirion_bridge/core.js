@@ -159,14 +159,15 @@ export class Bridge {
         }).map(({active})=>active);
       }
       if(matches.length!==1)throw new BridgeError(`Ativo ${code} indisponível em Blitz na Safirion`);
-      const active=matches[0],seconds=expiration*60;
-      if(active.isSuspended||!active.canBeBoughtAt(now))throw new BridgeError(`Ativo ${code} fechado na Safirion`);
+      const active=matches[0],seconds=expiration*60,quoteNow=a.sdk.currentTime();
+      if(active.isSuspended||!active.canBeBoughtAt(quoteNow))throw new BridgeError(`Ativo ${code} fechado na Safirion`);
       const times=Array.isArray(active.expirationTimes)?active.expirationTimes.map(Number):[];
       if(!times.includes(seconds))throw new BridgeError(`Expiração de ${expiration} minuto(s) não oferecida em Blitz para ${code}`);
-      if(Math.abs((now.getTime()+seconds*1000)-expiresAt*1000)>5000)
+      const exactExpiry=quoteNow.getTime()+seconds*1000;
+      if(Math.abs(exactExpiry-expiresAt*1000)>1500)
         throw new BridgeError('O horário programado não corresponde ao vencimento Blitz solicitado');
       const payout=Number.isFinite(active.profitCommissionPercent)?(100-active.profitCommissionPercent)/100:NaN;
-      return {kind,api,active,instrument:null,payout,expiresAt:now.getTime()+seconds*1000};
+      return {kind,api,active,instrument:null,payout,expiresAt:exactExpiry};
     }
     // Safirion/Quadcode separates short M1/M5 binary contracts into Turbo.
     // The signal remains BINARY at the NEXUS layer; only the SDK product catalog
