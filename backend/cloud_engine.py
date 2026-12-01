@@ -430,29 +430,17 @@ async def _run_signal(item):
         state.status=f"SINAL BLOQUEADO PELAS REGRAS • {reason}"
         return
     if state.executor is None: raise RuntimeError("Executor da corretora não configurado")
-    # Do not make payout discovery a prerequisite for an already approved
-    # signal. Only query it when the user explicitly configured a minimum.
-    # Safirion receives the exact M1/M5 expiry so the quote check uses the same
-    # product/contract that the order worker will validate at entry time.
-    payout=0.0
-    if c.min_payout>0:
-        state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
+    state.execution={"stage":"PAYOUT","signal":s.model_dump(),"at":time.time()}
+    _persist_config()
+    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    payout=await state.executor.payout(s.pair,s.operationType)
+    state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
+    log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
+    if payout*100<c.min_payout:
+        state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
+        state.execution=None
         _persist_config()
-        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-        if state.broker=="Safirion":
-            expiration=5 if s.expiry=="M5" else 1
-            duration=300 if s.expiry=="M5" else 60
-            expires_at=int(_target(s.time)+1)+duration
-            payout=await state.executor.payout(s.pair,s.operationType,expiration=expiration,expires_at=expires_at)
-        else:
-            payout=await state.executor.payout(s.pair,s.operationType)
-        state.execution={"stage":"PAYOUT_OK","signal":s.model_dump(),"payout":payout,"at":time.time()}
-        log.warning("EXECUTION %s", json.dumps(state.execution, ensure_ascii=False))
-        if payout*100<c.min_payout:
-            state.status=f"SINAL BLOQUEADO PELAS REGRAS • payout {round(payout*100)}%"
-            state.execution=None
-            _persist_config()
-            return
+        return
     balance_before=await _broker_balance()
     value=await _entry_amount(payout); legs=[]; result=None
     for level in range(c.gale_level+1):
