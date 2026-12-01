@@ -23,7 +23,7 @@ log = logging.getLogger("nexus.auth")
 
 PROJECT_ID = "nexus-binary"
 CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
-ACCESS_URL = "https://nexusbinary-web-production.up.railway.app/web-api/access/entitlement"
+ACCESS_URL = "https://nexus-binary-web-production.up.railway.app/web-api/access/entitlement"
 FIREBASE_API_KEY = os.getenv("NEXUS_FIREBASE_API_KEY", "AIzaSyDH4y0fNtOOUaLHwIV7lhxuu2nH0Ig1ldc")
 REFRESH_URL = "https://securetoken.googleapis.com/v1/token"
 _certs = {}
