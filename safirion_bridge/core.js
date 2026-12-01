@@ -262,6 +262,14 @@ export class Bridge {
   async execute(a,b,r) {
     let submitted=false,listener=null;
     try {
+      // The short M1/M5 catalogs may publish the exact contract only at the
+      // scheduled entry boundary. Wait briefly instead of rejecting too early.
+      const entryAt=b.expires_at*1000-b.expiration*60000;
+      const beforeEntry=entryAt-a.sdk.currentTime().getTime();
+      if(beforeEntry>0) {
+        if(beforeEntry>3000)throw new BridgeError('Sinal recebido antes da janela de execução');
+        await new Promise(resolve=>setTimeout(resolve,beforeEntry+75));
+      }
       const now=a.sdk.currentTime();
       if(Math.abs(now.getTime()-this.now())>5000)throw new BridgeError('Relógio Safirion fora de sincronia');
       const ttl=b.expires_at*1000-now.getTime();
