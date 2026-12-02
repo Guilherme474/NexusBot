@@ -448,7 +448,8 @@ def _post_binary_execution_result(payload):
 
 
 async def _notify_binary_execution_result(signal:Signal,label:str):
-    if label not in ("WIN","LOSS"):
+    result_label="WIN" if str(label).startswith("WIN") else "LOSS" if str(label)=="LOSS" else ""
+    if not result_label:
         return
     signal_id=str(signal.signal_id or "").strip()
     entry_at=0
@@ -466,17 +467,17 @@ async def _notify_binary_execution_result(signal:Signal,label:str):
         "expiry":signal.expiry,
         "market":signal.market,
         "engine":signal.engine,
-        "result":label,
+        "result":result_label,
         "entry_at":entry_at,
         "broker":state.broker,
     }
     try:
         response=await asyncio.to_thread(_post_binary_execution_result,payload)
         log.warning("BINARY_EXECUTION_RESULT_RELAY_OK uid_hash=%s signal_id=%s result=%s push_sent=%s",
-                    hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,label,response.get("pushSent",0))
+                    hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label,response.get("pushSent",0))
     except Exception:
         log.exception("BINARY_EXECUTION_RESULT_RELAY_FAILED uid_hash=%s signal_id=%s result=%s",
-                      hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,label)
+                      hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label)
 
 
 def _balance_api(executor):
