@@ -26,11 +26,14 @@ class Signal(BaseModel):
     market: Literal["MERCADO","OTC"] = "MERCADO"
     operationType: str = "Binária"
     signal_id: Optional[str] = None
+    engine: Literal["STANDARD","H1_RETEST"] = "STANDARD"
 
 class BotConfig(BaseModel):
     mode: Literal["demo","real"] = "demo"
     market: Literal["MERCADO","OTC"] = "OTC"
     timeframe: Literal["M1","M5","AMBOS"] = "M1"
+    h1_retest_m1: bool = False
+    h1_retest_m5: bool = False
     entry_amount: float = Field(2, gt=0)
     entry_mode: Literal["FIXED","PERCENT"] = "FIXED"
     entry_percent: float = Field(1, gt=0, le=100)
@@ -724,8 +727,16 @@ async def _receive_signal_for_user(s:Signal):
     ensure_worker()
     key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
     log.warning("SIGNAL_RECEIVED %s", json.dumps(s.model_dump(), ensure_ascii=False))
-    if s.market != state.config.market or (state.config.timeframe!="AMBOS" and s.expiry!=state.config.timeframe):
-        log.info("SIGNAL_IGNORED market=%s timeframe=%s selected_market=%s selected_timeframe=%s", s.market, s.expiry, state.config.market, state.config.timeframe)
+    if s.market != state.config.market:
+        log.info("SIGNAL_IGNORED market=%s selected_market=%s",s.market,state.config.market)
+        return {"ok":True,"queued":False,"ignored":True}
+    if s.engine == "H1_RETEST":
+        enabled = state.config.h1_retest_m1 if s.expiry == "M1" else state.config.h1_retest_m5
+        if not enabled:
+            log.info("SIGNAL_IGNORED engine=H1_RETEST timeframe=%s disabled",s.expiry)
+            return {"ok":True,"queued":False,"ignored":True}
+    elif state.config.timeframe!="AMBOS" and s.expiry!=state.config.timeframe:
+        log.info("SIGNAL_IGNORED timeframe=%s selected_timeframe=%s",s.expiry,state.config.timeframe)
         return {"ok":True,"queued":False,"ignored":True}
     state.last_signal=s.model_dump()
     if key in state.seen:
@@ -771,6 +782,7 @@ async def set_config(c:BotConfig):
 
 class NexusResult(BaseModel):
     signal_id: str
+    engine: Literal["STANDARD","H1_RETEST"] = "STANDARD"
     result: Literal["WIN_DIRECT","WIN_G1","WIN_G2","LOSS","DRAW"]
     pair: Optional[str]=None
     expiry: Optional[Literal["M1","M5"]]=None
@@ -822,7 +834,11 @@ async def _receive_nexus_result_for_user(r:NexusResult):
         return {"ok":True,"ignored":True,"reason":"signal_before_post_loss"}
     if r.market and r.market!=state.config.market:
         return {"ok":True,"ignored":True}
-    if state.config.timeframe!="AMBOS" and expiry!=state.config.timeframe:
+    if r.engine == "H1_RETEST":
+        enabled = state.config.h1_retest_m1 if expiry == "M1" else state.config.h1_retest_m5
+        if not enabled:
+            return {"ok":True,"ignored":True}
+    elif state.config.timeframe!="AMBOS" and expiry!=state.config.timeframe:
         return {"ok":True,"ignored":True}
     if r.result in ("WIN_DIRECT","WIN_G1","WIN_G2"):
         bucket["wins"]+=1
