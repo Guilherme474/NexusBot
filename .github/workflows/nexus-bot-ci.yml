@@ -35,9 +35,9 @@ jobs:
       - name: Python syntax
         run: python -m compileall -q backend bullex_bridge
       - name: Backend regression tests
-        env:
-          NEXUS_CREDENTIALS_KEY: 'MhJvBb7fE8BfCMbWWkkkGs7p7eE2fehjVXJBgIA3l_4='
-        run: python -m pytest -q tests
+        run: |
+          export NEXUS_CREDENTIALS_KEY="$(python -c 'import base64; print(base64.urlsafe_b64encode(bytes(range(32))).decode())')"
+          python -m pytest -q tests
 
   javascript:
     runs-on: ubuntu-latest
@@ -50,7 +50,6 @@ jobs:
         run: |
           node --check safirion_bridge/core.js
           node --check safirion_bridge/server.js
-          node --check bullex_bridge/bridge.py
           node --check frontend/assets/app1.js
           node --check frontend/assets/app2.js
           node --check frontend/assets/app3.js
