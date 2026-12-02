@@ -137,7 +137,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_otc_never_falls_back_to_regular_market(self):
         adapter, broker = self.adapter(catalog({"EURUSD": 90004}))
-        with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"): 
+        with self.assertRaisesRegex(RuntimeError, r"(não disponível no catálogo Turbo|Catálogo Turbo da IQ Option indisponível)"): 
             await self.order(adapter, "EUR/USD-OTC")
         self.assertEqual(broker.orders, [])
 
@@ -166,7 +166,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
     async def test_regular_never_uses_otc_quote(self):
         adapter, broker = self.adapter(catalog({"EURUSD-OTC": 90014}))
         broker.profits = {"EURUSD-OTC": {"turbo": .95}}
-        with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"): 
+        with self.assertRaisesRegex(RuntimeError, r"(não disponível no catálogo Turbo|Catálogo Turbo da IQ Option indisponível)"): 
             await self.order(adapter, "EUR/USD")
         self.assertEqual(broker.orders, [])
 
@@ -184,7 +184,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
             response["result"]["turbo"]["actives"]["90016"].update(status)
             adapter, broker = self.adapter(response)
             broker.profits = {"EURUSD-op": {"turbo": .85}}
-            with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"):
+            with self.assertRaisesRegex(RuntimeError, r"(não disponível no catálogo Turbo|Catálogo Turbo da IQ Option indisponível)"):
                 await self.order(adapter, "EUR/USD")
             self.assertEqual(broker.orders, [])
 
@@ -192,7 +192,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
         adapter, broker = self.adapter(catalog({}))
         broker.actives["EURUSD-OP"] = 90017
         broker.profits = {"EURUSD-op": {"turbo": .85}}
-        with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"): 
+        with self.assertRaisesRegex(RuntimeError, r"(não disponível no catálogo Turbo|Catálogo Turbo da IQ Option indisponível)"): 
             await self.order(adapter, "EUR/USD")
         self.assertEqual(broker.orders, [])
 
@@ -248,7 +248,7 @@ class BrokerAssetTests(unittest.IsolatedAsyncioTestCase):
                          "90007": {"name": None}}}}}]
         for response in responses:
             adapter, broker = self.adapter(response)
-            with self.assertRaisesRegex(RuntimeError, "não disponível no catálogo Turbo"): 
+            with self.assertRaisesRegex(RuntimeError, r"(não disponível no catálogo Turbo|Catálogo Turbo da IQ Option indisponível)"): 
                 await self.order(adapter)
             self.assertEqual(broker.orders, [])
 

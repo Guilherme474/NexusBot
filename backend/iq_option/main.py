@@ -209,7 +209,19 @@ class Adapter:
             raise RuntimeError(f"Expiração M{expiration} não validada na IQ Option")
         code=self._asset_code(asset)
         actives=self.api.get_all_ACTIVES_OPCODE()
-        for candidate in self._binary_candidates(code):
+        quote=self._binary_quotes.get(code)
+        if quote:
+            quote_api,quote_connection,quote_mode,preferred,preferred_id=quote
+            if (quote_api is self.api and quote_connection is getattr(self.api,"api",None)
+                    and quote_mode==self.mode):
+                # Keep order routing on the exact Turbo instrument whose payout
+                # was validated. Never silently fall back to a classic/static ID.
+                candidates=[preferred]
+            else:
+                candidates=self._binary_candidates(code)
+        else:
+            candidates=self._binary_candidates(code)
+        for candidate in candidates:
             item=self._binary_catalog.get("turbo",{}).get(candidate)
             if not item:
                 continue

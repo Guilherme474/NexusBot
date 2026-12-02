@@ -16,6 +16,7 @@ import iqoptionapi.global_value as global_value
 class OfflineTransport:
     def __init__(self):
         self.api_option_init_all_result = None
+        self.profile = SimpleNamespace(msg={})
         self.timesync = SimpleNamespace(server_timestamp=time.time())
         self.messages = []
         self.buy_multi_option = {}

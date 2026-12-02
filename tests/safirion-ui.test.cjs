@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const path=require('node:path');
 test('changing the signed user clears credentials and both histories before hydration',()=>{
  const elements={};const el=id=>elements[id]||(elements[id]={value:'',checked:true});
- const ctx={document:{getElementById:el},$:el,NEXUS_BOT_UID:'alice',STORE_KEY:'bot',
+ const ctx={document:{getElementById:el,querySelectorAll:()=>[]},$:el,NEXUS_BOT_UID:'alice',STORE_KEY:'bot',
    localStorage:{getItem:()=>null,setItem(){},removeItem(){}},renderTudo(){},renderBrokerChoices(){},atualizarConexao:async()=>{},
    contas:{demo:{},real:{}},eventos:[],fila:[],conn:{},novaConta:()=>({trades:[]})};
  vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/assets/app2.js'),'utf8'),ctx);

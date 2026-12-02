@@ -39,7 +39,8 @@ def test_safirion_two_customers_receive_binary_signals_in_separate_accounts(iden
         while len(orders)<2 and time.monotonic()<deadline:time.sleep(.05)
         assert {(key,payload["amount"]) for key,payload in orders}=={(hashlib.sha256(b"alice").hexdigest(),4),(hashlib.sha256(b"bob").hexdigest(),9)}
         assert {p["expiration"] for _,p in orders}=={1,5}
-        assert all(p["expires_at"]>time.time() and p["min_payout"]==.8 for _,p in orders)
+        assert all(p["expires_at"]>time.time() for _,p in orders)
+        assert all("min_payout" not in p for _,p in orders), "Binary-approved signals are not re-gated by Bot payout metadata"
         for uid in ["alice","bob"]:
             assert client.get("/api/broker/safirion/saved",headers=req(token,uid),params={"user_id":"someone-else"}).json()["email"]==uid+"@example.test"
             client.post("/api/stop",headers=req(token,uid))
