@@ -1,4 +1,5 @@
 import asyncio, os, time, uuid, json, logging, hashlib, hmac
+from urllib.request import Request, urlopen
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ from pywebpush import webpush, WebPushException
 
 router = APIRouter(prefix="/api", tags=["NEXUS BOT Cloud"])
 INGEST_TOKEN = os.getenv("NEXUS_SIGNAL_TOKEN", "")
+BINARY_RESULT_URL = os.getenv("NEXUS_BINARY_RESULT_URL", "https://nexus-binary-cloud-production-33faccff.up.railway.app/api/bot/execution-result").strip()
 STATE_FILE = os.getenv("NEXUS_STATE_FILE", "/data/nexus_bot_state.json")
 USERS_DIR = os.getenv("NEXUS_USERS_DIR", "/data/nexus_users")
 log = logging.getLogger("nexus.execution")
@@ -429,6 +431,54 @@ async def _push_stop(kind):
     if len(valid)!=len(state.push_subscriptions):
         state.push_subscriptions=valid; _persist_config()
 
+def _post_binary_execution_result(payload):
+    if not BINARY_RESULT_URL or not INGEST_TOKEN:
+        raise RuntimeError("Binary result callback is not configured")
+    request=Request(
+        BINARY_RESULT_URL,
+        data=json.dumps(payload,ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization":f"Bearer {INGEST_TOKEN}","Content-Type":"application/json"},
+        method="POST",
+    )
+    with urlopen(request,timeout=6) as response:
+        raw=response.read(4096)
+        if response.status<200 or response.status>=300:
+            raise RuntimeError(f"Binary result callback HTTP {response.status}")
+        return json.loads(raw.decode("utf-8") or "{}")
+
+
+async def _notify_binary_execution_result(signal:Signal,label:str):
+    if label not in ("WIN","LOSS"):
+        return
+    signal_id=str(signal.signal_id or "").strip()
+    entry_at=0
+    for part in reversed(signal_id.split("-")):
+        if part.isdigit() and len(part)>=12:
+            entry_at=int(part)
+            break
+    if not entry_at:
+        entry_at=int(_target(signal.time)*1000)
+    payload={
+        "uid":str(state.uid or ""),
+        "signal_id":signal_id,
+        "pair":signal.pair,
+        "direction":signal.direction,
+        "expiry":signal.expiry,
+        "market":signal.market,
+        "engine":signal.engine,
+        "result":label,
+        "entry_at":entry_at,
+        "broker":state.broker,
+    }
+    try:
+        response=await asyncio.to_thread(_post_binary_execution_result,payload)
+        log.warning("BINARY_EXECUTION_RESULT_RELAY_OK uid_hash=%s signal_id=%s result=%s push_sent=%s",
+                    hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,label,response.get("pushSent",0))
+    except Exception:
+        log.exception("BINARY_EXECUTION_RESULT_RELAY_FAILED uid_hash=%s signal_id=%s result=%s",
+                      hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,label)
+
+
 def _balance_api(executor):
     api=getattr(executor,"api",None)
     getter=getattr(api,"get_balance",None)
@@ -618,6 +668,9 @@ async def _run_signal(item):
     elif not draw:
         _begin_post_loss_wait(s.expiry)
     _persist_config()
+    # O push do Nexus Binary só é solicitado depois que order_and_result()
+    # confirmou o retorno final da corretora para esta operação.
+    await _notify_binary_execution_result(s,label)
     if not win and c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
         state.enabled=False
         state.queue.clear()
