@@ -204,6 +204,7 @@ def test_gale_and_stop_are_per_account(identities):
         alice=client.get("/api/state",headers=req(token,"alice")).json()
         bob=client.get("/api/state",headers=req(token,"bob")).json()
         assert alice["day_profit"]==-6 and alice["accumulated_loss"]==6
+        assert alice["config"]["stop_loss"]==5
         assert alice["session_status"]=="STOP_LOSS" and alice["enabled"] is False
         assert len(alice["history"][0]["legs"])==2
         assert bob["enabled"] is True and bob["day_profit"]==0

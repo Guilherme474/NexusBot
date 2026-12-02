@@ -177,11 +177,11 @@ async def authorize_user(request:Request, call_next):
             response.headers["Cache-Control"] = "no-store"
         return response
     try:
-        uid,expires_at=await authenticated_uid(request.headers.get("authorization"))
+        uid,_token_expires_at=await authenticated_uid(request.headers.get("authorization"))
         with use_user(uid):
-            state.auth_until=min(float(expires_at),time.time()+60)
-            if state.status=="AGUARDANDO VALIDAÇÃO DA CONTA NEXUS":
-                state.status="AGUARDANDO SINAL DO NEXUS"
+            # Firebase identity proves who is calling, not that the separate
+            # Nexus refresh-token lease is valid. Only _validate_cloud_session
+            # may renew auth_until; otherwise a revoked lease could keep trading.
             # Loading the broker adapter decrypts the credential vault. Do not
             # make read-only state/config requests depend on that vault being
             # available; initialize it only for operations that need a broker.

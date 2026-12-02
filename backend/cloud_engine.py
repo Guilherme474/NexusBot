@@ -835,7 +835,8 @@ async def set_config(c:BotConfig):
         raise HTTPException(409,"Desative o Bot e aguarde a operação antes de alterar configurações")
     state.config=c
     _persist_config()
-    log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s entry_mode=%s amount=%s percent=%s min_payout=%s",c.mode,c.market,c.timeframe,c.entry_mode,c.entry_amount,c.entry_percent,c.min_payout)
+    log.warning("CONFIG_UPDATED mode=%s market=%s timeframe=%s entry_mode=%s amount=%s percent=%s min_payout=%s stop_win=%s stop_loss=%s",
+                c.mode,c.market,c.timeframe,c.entry_mode,c.entry_amount,c.entry_percent,c.min_payout,c.stop_win,c.stop_loss)
     return {"ok":True,"config":c}
 
 class NexusResult(BaseModel):
@@ -1032,6 +1033,7 @@ async def reset_demo_session():
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
     state.enabled=False
+    _archive_current_session("RESET_DEMO",saved=True)
     _new_session()
     state.session_status="IDLE"
     state.status="BOT DESATIVADO"
@@ -1049,6 +1051,7 @@ async def reset_real_session():
     current_balance=await _broker_balance()
     if current_balance is None or current_balance < 0:
         raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+    _archive_current_session("RESET_REAL",saved=True)
     _new_session()
     state.broker_balance=round(float(current_balance),2)
     # Fica pausada até o usuário ativar o BOT. Ao ativar, esta mesma sessão
