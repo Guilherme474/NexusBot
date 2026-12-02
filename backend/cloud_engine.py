@@ -471,13 +471,21 @@ async def _notify_binary_execution_result(signal:Signal,label:str):
         "entry_at":entry_at,
         "broker":state.broker,
     }
-    try:
-        response=await asyncio.to_thread(_post_binary_execution_result,payload)
-        log.warning("BINARY_EXECUTION_RESULT_RELAY_OK uid_hash=%s signal_id=%s result=%s push_sent=%s",
-                    hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label,response.get("pushSent",0))
-    except Exception:
-        log.exception("BINARY_EXECUTION_RESULT_RELAY_FAILED uid_hash=%s signal_id=%s result=%s",
-                      hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label)
+    if not state.uid or not signal_id:
+        log.error("BINARY_EXECUTION_RESULT_RELAY_SKIPPED missing_uid_or_signal_id")
+        return
+    for attempt in range(3):
+        try:
+            response=await asyncio.to_thread(_post_binary_execution_result,payload)
+            log.warning("BINARY_EXECUTION_RESULT_RELAY_OK uid_hash=%s signal_id=%s result=%s push_sent=%s",
+                        hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label,response.get("pushSent",0))
+            return
+        except Exception:
+            if attempt==2:
+                log.exception("BINARY_EXECUTION_RESULT_RELAY_FAILED uid_hash=%s signal_id=%s result=%s",
+                              hashlib.sha256(str(state.uid).encode()).hexdigest()[:12],signal_id,result_label)
+            else:
+                await asyncio.sleep(0.5*(attempt+1))
 
 
 def _balance_api(executor):
