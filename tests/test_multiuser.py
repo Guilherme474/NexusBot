@@ -45,7 +45,6 @@ def identities(tmp_path,monkeypatch):
         return refresh_token,time.time()+3600
     monkeypatch.setattr(bot,"exchange_refresh_token",paper_refresh)
     monkeypatch.setattr(engine,"USERS_DIR",str(tmp_path/"users"))
-    monkeypatch.setattr(bot,"USERS_DIR",str(tmp_path/"users"))
     monkeypatch.setattr(engine,"INGEST_TOKEN","paper-signals-only")
     engine.user_states.clear()
     auth._access_cache.clear()

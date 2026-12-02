@@ -16,10 +16,10 @@ import iqoptionapi.global_value as global_value
 class OfflineTransport:
     def __init__(self):
         self.api_option_init_all_result = None
-        self.profile = SimpleNamespace(msg={"balances": {
-            999: {"amount": 1000, "currency": "USD"},
-            "999": {"amount": 1000, "currency": "USD"}
-        }})
+        self.profile = SimpleNamespace(msg={"balances": [
+            {"id": 1, "type": 1, "amount": 1000, "currency": "USD"},
+            {"id": 999, "type": 4, "amount": 1000, "currency": "USD"}
+        ]})
         self.timesync = SimpleNamespace(server_timestamp=time.time())
         self.messages = []
         self.buy_multi_option = {}
