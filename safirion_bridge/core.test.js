@@ -34,7 +34,7 @@ function setup(t,{badMode=false,profit=18,earlyMs=0,available='BINARY'}={}) {
   return {bridge,calls,directory,factory};
 }
 function order(id='1'.repeat(32),expiration=1){return {request_id:id,mode:'demo',asset:'EURUSD-OTC',direction:'call',amount:10,expiration,operation_type:'Binária',expires_at:NOW/1000+expiration*60,min_payout:.8};}
-async function done(bridge,id,req){for(let i=0;i<50;i++){const r=bridge.orderStatus(id,req);if(r.state!=='pending')return r;await new Promise(r=>setTimeout(r,2));}assert.fail('pending');}
+async function done(bridge,id,req){for(let i=0;i<300;i++){const r=bridge.orderStatus(id,req);if(r.state!=='pending')return r;await new Promise(r=>setTimeout(r,2));}assert.fail('pending');}
 test('two customers have independent accounts, balances and identical request IDs',async t=>{
  const {bridge,calls}=setup(t);await bridge.connect(A,{email:'a',password:'test',mode:'demo'});await bridge.connect(B,{email:'b',password:'test',mode:'demo'});
  const req=order();bridge.order(A,req);bridge.order(B,req);

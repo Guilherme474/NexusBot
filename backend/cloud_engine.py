@@ -73,7 +73,6 @@ class State:
     session_id: Optional[str]=None
     session_started_at: Optional[float]=None
     session_status: str="IDLE"
-    m1_direction_inverted: dict=field(default_factory=dict)
     post_loss_by_timeframe: dict=field(default_factory=dict)
     post_loss_waiting: bool=False
     post_loss_required: int=0
@@ -146,7 +145,7 @@ def load_all_states():
 
 SESSION_PROFILE_FIELDS=(
     "history","sessions","day_profit","accumulated_loss","session_id","session_started_at",
-    "session_status","m1_direction_inverted","post_loss_by_timeframe","post_loss_waiting",
+    "session_status","post_loss_by_timeframe","post_loss_waiting",
     "post_loss_required","post_loss_wins","post_loss_advanced_level","post_loss_started_at",
     "nexus_results_seen","seen","recovery_cycles","recovery_chunk","recovery_target",
     "recovery_wins_remaining","broker_balance","execution"
@@ -205,7 +204,6 @@ def _persist_config():
                 "sessions":st.sessions[:500],"session_id":st.session_id,
                 "session_started_at":st.session_started_at,"session_status":st.session_status,
                 "post_loss_by_timeframe":st.post_loss_by_timeframe,
-                "m1_direction_inverted":st.m1_direction_inverted,
                 "post_loss_waiting":st.post_loss_waiting,"post_loss_required":st.post_loss_required,
                 "post_loss_wins":st.post_loss_wins,"post_loss_advanced_level":st.post_loss_advanced_level,
                 "post_loss_started_at":st.post_loss_started_at,
@@ -257,7 +255,6 @@ def _restore_config(st):
             st.post_loss_wins=int(data.get("post_loss_wins",0) or 0)
             st.post_loss_advanced_level=int(data.get("post_loss_advanced_level",0) or 0)
             st.post_loss_started_at=float(data.get("post_loss_started_at",0) or 0)
-            st.m1_direction_inverted={k:v is True for k,v in (data.get("m1_direction_inverted") or {}).items() if k in ("MERCADO","OTC")}
             _restore_post_loss_timeframes(st,data)
             st.nexus_results_seen=set(data.get("nexus_results_seen") or [])
             st.seen=set(data.get("seen") or [])
@@ -668,8 +665,7 @@ async def _run_signal(item):
     result_ts=time.time()
     state.history.insert(0,{"id":str(uuid.uuid4()),"ts":result_ts,"signal":s.model_dump(),
                             "mode":c.mode,"result":label,"profit":profit,"legs":legs,
-                            "source_direction":source_direction,"direction_inverted":direction_inverted,
-                            "next_m1_direction_inverted":state.m1_direction_inverted.get(s.market,False)})
+                            "source_direction":source_direction,"direction_inverted":False})
     if win:
         if c.post_loss_mode=="ADVANCED":
             _post_loss_bucket(s.expiry)["advanced_level"]=0
@@ -1126,7 +1122,6 @@ async def get_state(session_date: Optional[str]=None):
             "session_status":state.session_status,
             "post_loss_by_timeframe":state.post_loss_by_timeframe,
             "m1_direction_policy":"EXACT_NEXUS_SIGNAL_DIRECTION",
-            "m1_direction_inverted":{},
             "post_loss_waiting":state.post_loss_waiting,"post_loss_required":state.post_loss_required,
             "post_loss_wins":state.post_loss_wins,"post_loss_advanced_level":state.post_loss_advanced_level,
             "recovery_cycles":state.recovery_cycles,"recovery_target":state.recovery_target,"recovery_wins_remaining":state.recovery_wins_remaining}

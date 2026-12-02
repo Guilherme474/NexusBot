@@ -1,4 +1,4 @@
-"""Paper-only sequence execution tests; no real broker calls."""
+"""Paper-only Bot direction tests: execution must follow the exact Binary signal."""
 import asyncio, os, sys, tempfile
 sys.path.insert(0,os.path.join(os.path.dirname(__file__),'..','backend'))
 import cloud_engine as e
@@ -17,7 +17,7 @@ async def run(st,results,market='OTC',tf='M1',direction='CALL',gale=0):
     st.enabled=True;st.config=e.BotConfig(gale_level=gale);st.executor=Paper(results)
     s=e.Signal(pair='EUR/USD'+('-OTC' if market=='OTC' else ''),direction=direction,time='12:00',expiry=tf,market=market)
     await e._run_signal({'signal':s})
-    assert s.direction==direction,'fanout source signal must never mutate'
+    assert s.direction==direction,'Bot must never mutate the Binary signal direction'
     return st.executor.orders
 async def checks():
     e._authorized_to_trade=authorized;e._broker_balance=balance
@@ -25,28 +25,23 @@ async def checks():
         e.USERS_DIR=d;e.user_states.clear()
         with e.use_user('one') as st:
             assert await run(st,['L'])==['call']
-            assert st.m1_direction_inverted=={'OTC':True}
-            assert await run(st,['W'],direction='PUT')==['call']
-            assert st.m1_direction_inverted['OTC'] is True
-            assert await run(st,['D'])==['put']
-            assert st.m1_direction_inverted['OTC'] is True
-            assert await run(st,['L','W'],gale=1)==['put','put']
-            assert st.m1_direction_inverted['OTC'] is True
-            assert await run(st,['L','L','L'],gale=2)==['put','put','put']
-            assert st.m1_direction_inverted['OTC'] is False
+            assert await run(st,['W'],direction='PUT')==['put']
+            assert await run(st,['D'])==['call']
+            assert await run(st,['L','W'],gale=1)==['call','call'],'G1 repeats the exact signal direction'
+            try:e.BotConfig(gale_level=2)
+            except ValueError:pass
+            else:raise AssertionError('G2 must be rejected; only Sem Gale/G1 are allowed')
             assert await run(st,['L'],market='MERCADO')==['call']
-            assert st.m1_direction_inverted=={'OTC':False,'MERCADO':True}
             assert await run(st,['L'],tf='M5')==['call']
-            assert st.m1_direction_inverted=={'OTC':False,'MERCADO':True}
             try:await run(st,[RuntimeError('unknown broker result')],market='MERCADO')
             except RuntimeError:pass
             else:raise AssertionError('expected unknown order result')
-            assert st.m1_direction_inverted['MERCADO'] is True
+            assert all(row.get('direction_inverted') is False for row in st.history)
         e.user_states.pop('one')
         with e.use_user('one') as st:
-            assert st.m1_direction_inverted=={'OTC':False,'MERCADO':True},'restart persistence'
+            assert all(row.get('direction_inverted') is False for row in st.history),'restart preserves exact-direction history'
         with e.use_user('two') as st:
             assert await run(st,['W'])==['call']
-            assert st.m1_direction_inverted=={},'user isolation'
-    print('PASS: alternating losses, wins/draws retain state, fixed G1/G2, separate markets/users, M5 unchanged, restart, unknown order result')
+            assert not any(row.get('direction_inverted') for row in st.history),'user isolation'
+    print('PASS: Bot executes exact Binary directions, G1 only, M1/M5 and Mercado/OTC remain independent')
 asyncio.run(checks())
