@@ -60,7 +60,7 @@ async function readCloudBotState(){
 async function enviarConfigCloud(){
   const c=cfg();
   return adapterFetch('/api/config',{method:'PUT',body:{
-    mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,
+    mode:modo,market:c.signalMarket,timeframe:c.signalTimeframe,h1_retest_m1:c.h1RetestM1,h1_retest_m5:c.h1RetestM5,
     entry_amount:c.entryAmount,entry_mode:c.entryMode,entry_percent:c.entryPercent,min_payout:c.minPayout,gale_level:c.recoveryLevel,
     gale_multiplier:c.galeMultiplier,loss_recovery_pct:c.lossRecoveryPct,
     stop_win:c.stopWin,stop_loss:c.stopLoss,post_loss_mode:c.postLossMode,max_recovery_cycles:c.maxRecoveryCycles
@@ -76,6 +76,7 @@ async function salvarConfiguracoesCloud(){
       const x=r.config;
       if($('signalMarket'))$('signalMarket').value=x.market;
       if($('signalTimeframe'))$('signalTimeframe').value=x.timeframe;
+      if($('h1RetestM1'))$('h1RetestM1').value=String(!!x.h1_retest_m1);if($('h1RetestM5'))$('h1RetestM5').value=String(!!x.h1_retest_m5);
       if($('entryAmount'))$('entryAmount').value=x.entry_amount;if($('entryMode'))$('entryMode').value=x.entry_mode||'FIXED';if($('entryPercent'))$('entryPercent').value=x.entry_percent||1;
       if($('minPayout'))$('minPayout').value=x.min_payout;
       if($('recoveryLevel'))$('recoveryLevel').value=x.gale_level;
@@ -85,7 +86,7 @@ async function salvarConfiguracoesCloud(){
       if($('stopLoss'))$('stopLoss').value=x.stop_loss;
       if($('postLossMode'))$('postLossMode').value=x.post_loss_mode||'OFF';
       if($('maxRecoveryCycles'))$('maxRecoveryCycles').value=String(x.max_recovery_cycles||0);
-      syncSignalMarket();syncSignalTimeframe();syncEntryMode();syncStopModes();syncRecoveryLevel();syncMaxRecoveryCycles();syncPostLossMode();salvar();renderTudo();
+      syncSignalMarket();syncSignalTimeframe();syncH1Retest();syncEntryMode();syncStopModes();syncRecoveryLevel();syncMaxRecoveryCycles();syncPostLossMode();salvar();renderTudo();
     }
     log('ok','Configurações salvas no NEXUS Cloud.');
     if(btn)btn.textContent='CONFIGURAÇÕES SALVAS';
