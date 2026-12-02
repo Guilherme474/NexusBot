@@ -191,13 +191,18 @@ class Adapter:
             api=self.api
             if api is None:
                 raise RuntimeError("Sessão IQ Option indisponível")
+            profits=None
             try:
-                api.get_all_profit()
+                profits=api.get_all_profit()
             except Exception as exc:
                 # A cached live init response may still be usable even when the
-                # payout endpoint is unavailable. Never turn payout into a gate.
+                # payout endpoint is unavailable. Payout guides alias choice only;
+                # it never blocks an otherwise valid catalog instrument.
                 logging.getLogger("nexus.iqoption").warning(
                     "IQ_CATALOG_REFRESH_PAYOUT_UNAVAILABLE error=%s",exc)
+            self._binary_profit_catalog={
+                self._asset_code(name):value for name,value in (profits or {}).items()
+            } if isinstance(profits,dict) else {}
             if api is not self.api:
                 raise RuntimeError("Sessão IQ Option mudou durante a atualização do catálogo")
             self._sync_binary_assets()
@@ -221,6 +226,18 @@ class Adapter:
                 candidates=self._binary_candidates(code)
         else:
             candidates=self._binary_candidates(code)
+        if len(candidates)>1:
+            profit_catalog=getattr(self,"_binary_profit_catalog",{})
+            def has_turbo_payout(candidate):
+                item=profit_catalog.get(candidate,{})
+                try:
+                    value=float(item.get("turbo",0) or 0) if isinstance(item,dict) else 0.0
+                except (TypeError,ValueError):
+                    value=0.0
+                return math.isfinite(value) and value>0
+            # Stable sort preserves the exact regular alias first when both
+            # products are available, but selects the alias if only it pays.
+            candidates=sorted(candidates,key=lambda candidate:not has_turbo_payout(candidate))
         for candidate in candidates:
             item=self._binary_catalog.get("turbo",{}).get(candidate)
             if not item:

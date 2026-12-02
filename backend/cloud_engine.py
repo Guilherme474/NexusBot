@@ -98,6 +98,7 @@ class State:
 
 _current_uid=ContextVar("nexus_bot_uid", default=None)
 user_states={}
+_binary_result_tasks:set[asyncio.Task]=set()
 AUTH_VALIDATOR=None  # Set by the API module; a missing validator fails closed.
 
 def user_dir(uid):
@@ -675,7 +676,9 @@ async def _run_signal(item):
     _persist_config()
     # O push do Nexus Binary só é solicitado depois que order_and_result()
     # confirmou o retorno final da corretora para esta operação.
-    await _notify_binary_execution_result(s,label)
+    task=asyncio.create_task(_notify_binary_execution_result(s,label))
+    _binary_result_tasks.add(task)
+    task.add_done_callback(_binary_result_tasks.discard)
     if not win and c.max_recovery_cycles and state.recovery_cycles>=c.max_recovery_cycles and state.accumulated_loss>0:
         state.enabled=False
         state.queue.clear()
