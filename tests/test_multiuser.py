@@ -245,6 +245,33 @@ def test_restart_renews_nexus_access_without_browser_and_blocks_other_uid(identi
         assert len(orders)==1
 
 
+
+def test_h1_result_is_counted_after_market_timeframe_or_toggle_changes(identities):
+    import asyncio
+    _,_,_=identities
+    entry_ms=int(time.time()*1000)+2000
+    signal_id=f"OP-PRICE_ACTION:M1:OTC-{entry_ms}"
+    with engine.use_user("alice") as st:
+        st.config=st.config.model_copy(update={"market":"OTC","timeframe":"M1","h1_retest_m1":True})
+        st.seen.add(signal_id)  # Binary signal was accepted by this account.
+        bucket=engine._post_loss_bucket("M1")
+        bucket.update(waiting=True,required=2,wins=0,started_at=time.time()-5)
+        st.post_loss_waiting=True
+        # User switches to Mercado/M5 and turns H1 M1 off before the broker result arrives.
+        st.config=st.config.model_copy(update={"market":"MERCADO","timeframe":"M5","h1_retest_m1":False})
+        result=engine.NexusResult(signal_id=signal_id,engine="H1_RETEST",result="WIN_DIRECT",
+                                  pair="EURUSD-OTC",expiry="M1",market="OTC")
+        accepted=asyncio.run(engine._receive_nexus_result_for_user(result))
+        assert accepted["wins"]==1
+        assert accepted["waiting"] is True
+        assert bucket["wins"]==1
+        unknown=engine.NexusResult(signal_id=f"OP-PRICE_ACTION:M1:OTC-{entry_ms+1000}",
+                                   engine="H1_RETEST",result="WIN_DIRECT",expiry="M1",market="OTC")
+        rejected=asyncio.run(engine._receive_nexus_result_for_user(unknown))
+        assert rejected["ignored"] is True
+        assert rejected["reason"]=="signal_not_received"
+        assert bucket["wins"]==1
+
 def test_revoked_cloud_session_stops_one_user_without_affecting_other(identities,monkeypatch):
     token,orders,_=identities
     with TestClient(bot.app) as client:

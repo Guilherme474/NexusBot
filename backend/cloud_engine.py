@@ -879,14 +879,20 @@ async def _receive_nexus_result_for_user(r:NexusResult):
         signal_ts=ts_ms/1000.0 if ts_ms else 0.0
     except Exception:
         signal_ts=0.0
+    # A result is valid only for a signal this account actually received.
+    # Do not re-check today's market/timeframe/H1 toggles: the user may have
+    # changed settings while the already accepted broker order was running.
+    if key not in state.seen:
+        return {"ok":True,"ignored":True,"reason":"signal_not_received"}
     if key in state.nexus_results_seen:
         return {"ok":True,"duplicate":True}
-    state.nexus_results_seen.add(key)
     expiry=r.expiry
     if expiry not in ("M1","M5"):
-        expiry=next((tf for tf in ("M1","M5") if key.startswith(f"OP-{tf}:")),None)
+        expiry=next((tf for tf in ("M1","M5")
+                     if key.startswith(f"OP-{tf}:") or f"PRICE_ACTION:{tf}:" in key),None)
     if expiry not in ("M1","M5"):
         return {"ok":True,"ignored":True,"reason":"missing_timeframe"}
+    state.nexus_results_seen.add(key)
     bucket=_post_loss_bucket(expiry)
     if not bucket["waiting"]:
         _persist_config()
@@ -894,14 +900,6 @@ async def _receive_nexus_result_for_user(r:NexusResult):
     if bucket["started_at"] and signal_ts and signal_ts<=bucket["started_at"]:
         _persist_config()
         return {"ok":True,"ignored":True,"reason":"signal_before_post_loss"}
-    if r.market and r.market!=state.config.market:
-        return {"ok":True,"ignored":True}
-    if r.engine == "H1_RETEST":
-        enabled = state.config.h1_retest_m1 if expiry == "M1" else state.config.h1_retest_m5
-        if not enabled:
-            return {"ok":True,"ignored":True}
-    elif state.config.timeframe!="AMBOS" and expiry!=state.config.timeframe:
-        return {"ok":True,"ignored":True}
     if r.result in ("WIN_DIRECT","WIN_G1","WIN_G2"):
         bucket["wins"]+=1
         if bucket["wins"]>=bucket["required"]:
