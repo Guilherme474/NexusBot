@@ -967,15 +967,25 @@ async def start(body:StartRequest=StartRequest()):
     if state.executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
         raise HTTPException(503,"Conecte a corretora antes de ativar o Bot")
-    try:
-        await state.executor.ensure_connected(state.config.mode)
-    except Exception as exc:
-        raise HTTPException(503,"Não foi possível reconectar a corretora") from exc
+    # The UI's broker connect/reconnect step has already authenticated the
+    # selected account. Avoid repeating a network handshake on every start.
+    # Reconnect only when the adapter is not demonstrably ready for this mode.
+    connected=(getattr(state.executor,"connected",False)
+               and getattr(state.executor,"mode",state.config.mode)==state.config.mode)
+    if not connected:
+        try:
+            await state.executor.ensure_connected(state.config.mode)
+        except Exception as exc:
+            raise HTTPException(503,"Não foi possível reconectar a corretora") from exc
     ensure_worker()
-    live_balance=await _broker_balance()
-    if state.config.mode=="real" and (live_balance is None or live_balance < 0):
-        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
-    if live_balance is not None and live_balance >= 0:
+    # REAL balance was fetched freshly by broker connect/reconnect. Reuse that
+    # verified value instead of issuing a second slow balance request here.
+    if state.config.mode=="real":
+        live_balance=state.broker_balance
+        if live_balance is None or live_balance < 0:
+            live_balance=await _broker_balance()
+        if live_balance is None or live_balance < 0:
+            raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
         state.broker_balance=round(float(live_balance),2)
 
     # Every broker/account/mode owns its own session profile. A paused profile
