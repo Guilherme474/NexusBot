@@ -248,6 +248,13 @@ def _restore_config(st):
             st.accumulated_loss=float(data.get("accumulated_loss",0) or 0)
             if isinstance(data.get("sessions"),list):
                 st.sessions=data["sessions"][:500]
+            # Legacy migration: STOP_WIN/STOP_LOSS archives are already preserved in history.
+            # They must not block a new Bot activation while waiting for an obsolete save prompt.
+            for archived in st.sessions:
+                if (isinstance(archived,dict)
+                        and archived.get("status") in ("STOP_WIN","STOP_LOSS")
+                        and archived.get("saved") is False):
+                    archived["saved"]=True
             st.session_id=data.get("session_id")
             st.session_started_at=data.get("session_started_at")
             st.session_status=str(data.get("session_status") or ("PAUSED" if st.history else "IDLE"))
@@ -946,8 +953,6 @@ async def _new_real_session_with_live_balance():
 
 @router.post("/start")
 async def start(body:StartRequest=StartRequest()):
-    if any(x.get("saved") is False and x.get("status") in ("STOP_WIN","STOP_LOSS") for x in state.sessions):
-        raise HTTPException(409,"SESSION_SAVE_DECISION_REQUIRED")
     if _uncertain_execution():
         raise HTTPException(409,"Ordem anterior sem confirmação; confira na corretora e zere a sessão após a expiração")
     if state.executor is None: raise HTTPException(503,"Executor da corretora não configurado")
