@@ -96,18 +96,33 @@ async function salvarConfiguracoesCloud(){
     alert(`Não foi possível salvar as configurações: ${e.message}`);
   }finally{if(btn)btn.disabled=false;}
 }
+let nexusBotToggleBusy=false;
 async function toggleBotExecutor(){
-  const cloud=await adapterFetch('/api/state',{timeout:5000}).catch(()=>null);
-  const ligado=cloud?!!cloud.enabled:(modo==='real'?autoRealArmado:autoDemoAtivo);
-  if(ligado){
-    await adapterFetch('/api/stop',{method:'POST',timeout:7000});
-    autoRealArmado=false;autoDemoAtivo=false;fila=[];
-    log('info','BOT desligado manualmente no NEXUS Cloud.');
-    await syncCloudBotState();return;
-  }
+  if(nexusBotToggleBusy)return;
+  nexusBotToggleBusy=true;
+  const button=$('botToggleBtn');
+  if(button){button.disabled=true;button.textContent='AGUARDE...';}
   try{
-    if(!cloud?.enabled&&['ENVIANDO_ORDEM','ORDEM_RESULTADO'].includes(cloud?.execution?.stage)){
-      throw new Error('Existe uma ordem anterior sem confirmação. Confira o histórico na corretora. Depois de 7 minutos do envio, vá em Sessão → Zerar sessão para liberar uma nova ativação. O registro anterior será arquivado; o resultado não será presumido.');
+    // Reuse the latest state already synchronized by the panel. Avoid an
+    // extra network round-trip before the user can stop an active Bot.
+    let cloud=cloudStatus;
+    if(!cloud){
+      cloud=await adapterFetch('/api/state',{timeout:5000});
+      cloudStatus=cloud;
+    }
+    const ligado=!!cloud?.enabled;
+    if(ligado){
+      // Stop is idempotent and clears pending signals server-side. Reflect the
+      // user's command immediately; state reconciliation follows in background.
+      autoRealArmado=false;autoDemoAtivo=false;fila=[];
+      renderTudo();
+      await adapterFetch('/api/stop',{method:'POST',timeout:7000});
+      log('info','BOT desligado manualmente no NEXUS Cloud.');
+      void syncCloudBotState();
+      return;
+    }
+    if(['ENVIANDO_ORDEM','ORDEM_RESULTADO'].includes(cloud?.execution?.stage)){
+      throw new Error('Existe uma ordem anterior sem confirmação. Confira o histórico na corretora. Aguarde a expiração antes de liberar uma nova ativação; o resultado não será presumido.');
     }
     if(typeof globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION!=='function')throw new Error('Atualize a página para validar a sessão Cloud.');
     await globalThis.NEXUS_BOT_ENSURE_CLOUD_SESSION();
@@ -118,7 +133,6 @@ async function toggleBotExecutor(){
     const activeCloud=await adapterFetch('/api/state',{timeout:5000});
     let action='auto';
     const hasPreviousSession=!!activeCloud?.session_id;
-    const hasHistory=Array.isArray(activeCloud?.history)&&activeCloud.history.length>0;
     if(activeCloud?.session_status==='STOP_WIN'||activeCloud?.session_status==='STOP_LOSS'){
       const result=activeCloud.session_status==='STOP_WIN'?'STOP WIN':'STOP LOSS';
       if(!confirm('A sessão '+modo.toUpperCase()+' anterior atingiu '+result+'.\n\nDeseja iniciar uma nova sessão independente?'))return;
@@ -142,10 +156,16 @@ async function toggleBotExecutor(){
     autoDemoAtivo=modo==='demo'&&!!r.enabled;
     fila=[];
     log('ok',`BOT ${modo.toUpperCase()} LIGADO NO NEXUS Cloud.`);
-    bip('ok');await syncCloudBotState();
+    bip('ok');
+    cloudStatus={...(cloudStatus||{}),...r,enabled:!!r.enabled};
+    void syncCloudBotState();
   }catch(e){
     log('err',`Não foi possível ativar o BOT: ${e.message}`);
-    alert(`Não foi possível ativar o BOT: ${e.message}`);renderTudo();
+    alert(`Não foi possível ativar o BOT: ${e.message}`);
+  }finally{
+    nexusBotToggleBusy=false;
+    if(button)button.disabled=false;
+    renderTudo();
   }
 }
 async function setMode(m){
