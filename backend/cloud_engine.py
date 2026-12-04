@@ -980,8 +980,8 @@ async def start(body:StartRequest=StartRequest()):
     ensure_worker()
     # REAL balance was fetched freshly by broker connect/reconnect. Reuse that
     # verified value instead of issuing a second slow balance request here.
+    live_balance=state.broker_balance
     if state.config.mode=="real":
-        live_balance=state.broker_balance
         if live_balance is None or live_balance < 0:
             live_balance=await _broker_balance()
         if live_balance is None or live_balance < 0:
