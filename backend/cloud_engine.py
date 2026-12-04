@@ -255,6 +255,15 @@ def _restore_config(st):
                         and archived.get("status") in ("STOP_WIN","STOP_LOSS")
                         and archived.get("saved") is False):
                     archived["saved"]=True
+            # Apply the same migration to inactive broker/account profiles.
+            for profile in st.session_profiles.values():
+                if not isinstance(profile,dict):
+                    continue
+                for archived in profile.get("sessions",[]):
+                    if (isinstance(archived,dict)
+                            and archived.get("status") in ("STOP_WIN","STOP_LOSS")
+                            and archived.get("saved") is False):
+                        archived["saved"]=True
             st.session_id=data.get("session_id")
             st.session_started_at=data.get("session_started_at")
             st.session_status=str(data.get("session_status") or ("PAUSED" if st.history else "IDLE"))
