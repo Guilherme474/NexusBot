@@ -51,6 +51,7 @@ class PinnedSdkPayoutTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(constants.ACTIVES, {"EURUSD": 1}, clear=True), \
              patch.object(global_value, "balance_id", 999), \
              patch.object(IQ_Option, "check_connect", return_value=True), \
+             patch.object(IQ_Option, "change_balance", return_value=None), \
              patch.object(IQ_Option, "connect", side_effect=AssertionError("No network in test")):
             for expiration in (1, 5):
                 adapter = module.Adapter()
