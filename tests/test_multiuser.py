@@ -223,8 +223,7 @@ def test_restart_renews_nexus_access_without_browser_and_blocks_other_uid(identi
         assert client.post("/api/auth/cloud-session",headers=req(token,"alice"),
                            json={"refresh_token":"paper-refresh-account-bob"}).status_code==403
         client.post("/api/start",headers=req(token,"alice"))
-        with engine.use_user("alice"):
-            engine.state.auth_until=0  # A restarted process has no validated browser session.
+        engine.user_states["alice"].auth_until=0  # A restarted process has no validated browser session.
         signal={"pair":"EURUSD-OTC","direction":"CALL","time":"12:00",
                 "expiry":"M1","market":"OTC","signal_id":"without-access"}
         response=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},json=signal)
@@ -282,8 +281,7 @@ def test_revoked_cloud_session_stops_one_user_without_affecting_other(identities
             assert client.post("/api/auth/cloud-session",headers=req(token,uid),
                                json={"refresh_token":"paper-refresh-account-"+uid}).status_code==200
             assert client.post("/api/start",headers=req(token,uid)).status_code==200
-            with engine.use_user(uid):
-                engine.state.auth_until=0
+            engine.user_states[uid].auth_until=0
         async def revoked_alice(refresh_token,uid):
             if uid=="alice": raise HTTPException(401,"Sessão revogada")
             return refresh_token,time.time()+3600
