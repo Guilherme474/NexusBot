@@ -1100,7 +1100,7 @@ async def _refresh_panel_balance(executor,api,account_key,session_id,balance,exe
     # The displayed balance belongs to a specific broker login, not merely to
     # the adapter object (which is reused when the same broker changes account).
     try:
-        if state.broker=="IQ Option":
+        if state.broker in ("IQ Option","Quotex"):
             getter=getattr(executor,"get_balance",None)
             if not callable(getter): return
             value=round(float(await getter("real")),2)
