@@ -104,7 +104,7 @@ class QuotexAdapter:
 
     async def ensure_connected(self, mode: str = "demo") -> None:
         desired = "real" if str(mode).lower() == "real" else "demo"
-        if self.client is None or not self.connected:
+        if self.client is None or not self.status().get("connected"):
             if not self.email or not self.password:
                 raise RuntimeError("Conecte sua conta Quotex no Nexus Bot")
             await self.connect(self.email, self.password, desired)
