@@ -5,6 +5,7 @@ import json
 import math
 import os
 import time
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -23,6 +24,7 @@ from exnova_adapter import Adapter as ExnovaAdapter
 from bullex_adapter import Adapter as BullexAdapter
 from safirion_adapter import Adapter as SafirionAdapter
 from nexus_auth import authenticated_uid, exchange_refresh_token
+from quotex_transport import QuotexTransport, QuotexProtocolError
 
 app=FastAPI(title="NEXUS BOT Cloud", version="12.0")
 app.include_router(cloud_router)
@@ -31,6 +33,11 @@ CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
 BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
          "bullex":("Bullex",BullexAdapter),"safirion":("Safirion",SafirionAdapter)}
 _restoration_task=None
+
+# Read-only Quotex market-data sessions are isolated by authenticated NEXUS UID.
+# SSIDs remain in process memory only and are never written to the credential vault.
+_quotex_sessions={}
+_quotex_guard=threading.RLock()
 
 
 def _cipher():
@@ -275,6 +282,65 @@ async def register_cloud_session(body:CloudSession):
         _save_cloud_session(refreshed)
         state.auth_until=min(float(expiry),time.time()+60)
     return {"ok":True,"cloud_session":True}
+
+
+class QuotexConnect(BaseModel):
+    ssid: str=Field(min_length=20,max_length=4096)
+    is_demo: bool=True
+
+
+@app.post("/api/quotex/connect")
+async def quotex_connect(body:QuotexConnect):
+    uid=state.uid
+    transport=QuotexTransport()
+    try:
+        handshake=await asyncio.to_thread(transport.connect)
+        authorization=await asyncio.to_thread(transport.authenticate,body.ssid,body.is_demo)
+    except Exception as exc:
+        transport.close()
+        raise HTTPException(503,str(exc)) from exc
+    with _quotex_guard:
+        previous=_quotex_sessions.get(uid)
+        _quotex_sessions[uid]=transport
+    if previous:
+        previous.close()
+    return {"ok":True,"broker":"Quotex","mode":"demo" if body.is_demo else "real",
+            "transport":handshake,"authenticated":True,
+            "account":{k:v for k,v in authorization.items() if k not in ("ssid","session","token")}}
+
+
+@app.get("/api/quotex/status")
+def quotex_status():
+    with _quotex_guard:
+        transport=_quotex_sessions.get(state.uid)
+    if transport is None:
+        return {"connected":False,"authenticated":False,"broker":"Quotex"}
+    return {"broker":"Quotex","authenticated":transport.status()["connected"],
+            **transport.status()}
+
+
+@app.get("/api/quotex/events")
+async def quotex_events(limit:int=Field(default=50,ge=1,le=200)):
+    with _quotex_guard:
+        transport=_quotex_sessions.get(state.uid)
+    if transport is None or not transport.status()["connected"]:
+        raise HTTPException(409,"Conecte a sessão Quotex antes de consultar os dados")
+    result=[]
+    for index in range(limit):
+        event=await asyncio.to_thread(transport.next_event,0.15 if index==0 else 0)
+        if event is None:
+            break
+        result.append({"event":event.name,"payload":event.payload,"received_at":event.received_at})
+    return {"events":result,"count":len(result)}
+
+
+@app.post("/api/quotex/disconnect")
+def quotex_disconnect():
+    with _quotex_guard:
+        transport=_quotex_sessions.pop(state.uid,None)
+    if transport:
+        transport.close()
+    return {"ok":True,"connected":False}
 
 
 class BrokerLogin(BaseModel):
