@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from cryptography.fernet import Fernet
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -320,7 +320,7 @@ def quotex_status():
 
 
 @app.get("/api/quotex/events")
-async def quotex_events(limit:int=Field(default=50,ge=1,le=200)):
+async def quotex_events(limit:int=Query(default=50,ge=1,le=200)):
     with _quotex_guard:
         transport=_quotex_sessions.get(state.uid)
     if transport is None or not transport.status()["connected"]:
