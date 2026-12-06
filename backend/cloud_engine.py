@@ -572,7 +572,7 @@ async def _entry_amount(payout):
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
     if not state.enabled: return
-    if (s.source=="QUOTEX") != (state.broker=="Quotex"):
+    if ((s.source=="QUOTEX") != (state.broker=="Quotex")) or (s.source=="QUOTEX" and getattr(state.executor,"broker_code",None)!="QUOTEX"):
         state.status="FONTE DO SINAL NÃO CORRESPONDE À CORRETORA SELECIONADA"
         log.error("EXECUTION_BLOCKED_SOURCE_MISMATCH source=%s broker=%s",s.source,state.broker)
         return
@@ -787,7 +787,7 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         with use_user(uid):
             if not state.enabled or state.executor is None:
                 return 0
-            if (s.source=="QUOTEX") != (state.broker=="Quotex"):
+            if ((s.source=="QUOTEX") != (state.broker=="Quotex")) or (s.source=="QUOTEX" and getattr(state.executor,"broker_code",None)!="QUOTEX"):
                 return 0
             if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
                 state.status="CONECTE A CORRETORA PARA EXECUTAR"
