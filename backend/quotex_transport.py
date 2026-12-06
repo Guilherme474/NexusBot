@@ -304,6 +304,24 @@ class QuotexTransport:
                 except queue.Full:
                     break
 
+    def subscribe_asset(self, asset: str, period: int) -> dict[str, Any]:
+        """Request live ticks and chart updates for one symbol (read-only)."""
+        import re
+
+        if not self.status()["connected"]:
+            raise QuotexProtocolError("Autentique a sessão Quotex antes de assinar um ativo")
+        symbol = str(asset or "").strip().upper().replace("/", "").replace(" ", "")
+        if symbol.endswith("_OTC"):
+            symbol = symbol[:-4] + "_otc"
+        if not re.fullmatch(r"[A-Z0-9]{5,16}(?:_otc)?", symbol):
+            raise QuotexProtocolError("Símbolo Quotex inválido")
+        if period not in (60, 300):
+            raise QuotexProtocolError("Este conector aceita períodos M1 (60s) e M5 (300s)")
+        self._send("42" + json.dumps(["instruments/follow", symbol], separators=(",", ":")))
+        self._send("42" + json.dumps(["instruments/update", {"asset": symbol, "period": period}], separators=(",", ":")))
+        self._send("42" + json.dumps(["chart_notification/get", {"asset": symbol, "version": "1.0.0"}], separators=(",", ":")))
+        return {"asset": symbol, "period": period, "subscribed": True}
+
     def next_event(self, timeout: Optional[float] = None) -> Optional[SocketEvent]:
         if self._error:
             raise QuotexProtocolError(self._error)
