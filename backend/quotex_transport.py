@@ -217,6 +217,42 @@ class QuotexTransport:
         self.close()
         raise QuotexProtocolError("Timeout aguardando handshake Socket.IO da Quotex")
 
+    def authenticate(self, ssid: str, is_demo: bool = True, timeout: float = 12.0) -> dict[str, Any]:
+        """Authenticate using a caller-supplied Quotex SSID; never persists it."""
+        if not isinstance(ssid, str) or not ssid.strip() or len(ssid) > 4096:
+            raise QuotexProtocolError("SSID Quotex ausente ou inválido")
+        if not self._namespace_open or self._closed.is_set():
+            raise QuotexProtocolError("Conecte o namespace Socket.IO antes de autenticar")
+        request = {
+            "session": ssid.strip(),
+            "isDemo": 1 if is_demo else 0,
+            "tournamentId": 0,
+        }
+        self._send("42" + json.dumps(["authorization", request], separators=(",", ":")))
+        deadline = time.monotonic() + timeout
+        deferred: list[SocketEvent] = []
+        try:
+            while time.monotonic() < deadline:
+                if self._error:
+                    raise QuotexProtocolError(self._error)
+                try:
+                    event = self.events.get(timeout=min(0.25, max(0.01, deadline - time.monotonic())))
+                except queue.Empty:
+                    continue
+                if event.name == "s_authorization":
+                    payload = event.payload
+                    if isinstance(payload, dict) and payload.get("isSuccessful") is True:
+                        return payload
+                    raise QuotexProtocolError("Autorização Quotex recusada; confira a sessão SSID")
+                deferred.append(event)
+            raise QuotexProtocolError("Timeout aguardando confirmação de autorização Quotex")
+        finally:
+            for event in deferred:
+                try:
+                    self.events.put_nowait(event)
+                except queue.Full:
+                    break
+
     def next_event(self, timeout: Optional[float] = None) -> Optional[SocketEvent]:
         if self._error:
             raise QuotexProtocolError(self._error)
