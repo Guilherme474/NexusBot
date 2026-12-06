@@ -59,7 +59,7 @@ class QuotexTransportTests(unittest.TestCase):
     def test_binary_quotes_frame_uses_preceding_event_header(self):
         self.client._on_message(None, '451-["quotes/stream",{"_placeholder":true,"num":0}]')
         payload = [["EURUSD", 1796500000, 1.1234, 1]]
-        raw = b"\\x04" + json.dumps(payload).encode("utf-8")
+        raw = b"\x04" + json.dumps(payload).encode("utf-8")
         self.client._on_data(None, raw, 2, True)
         event = self.client.next_event(timeout=0.01)
         self.assertEqual(event.name, "quotes/stream")
