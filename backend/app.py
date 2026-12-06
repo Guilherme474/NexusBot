@@ -360,7 +360,7 @@ async def broker_connect(code:str, body:BrokerLogin):
             task=getattr(previous,"_task",None)
             if task: task.cancel(); previous._task=None
             previous.connected=False
-            if not isinstance(previous,(BullexAdapter,SafirionAdapter)):
+            if not isinstance(previous,(BullexAdapter,SafirionAdapter,QuotexAdapter)):
                 previous.api=None
         return {**result,"broker_balance":state.broker_balance,"account_changed":True}
     except HTTPException:
@@ -383,7 +383,7 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
     adapter=_selected_adapter(broker)
     try:
         result=await adapter.connect(saved["email"],saved["password"],mode)
-        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
+        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter,QuotexAdapter)):
             await previous.disconnect()
         account_key=_broker_account_key(broker,saved["email"],mode)
         activate_session_profile(account_key,broker,mode)
