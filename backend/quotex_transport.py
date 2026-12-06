@@ -89,7 +89,7 @@ class QuotexTransport:
             return
         try:
             raw = bytes(data)
-            if raw.startswith(b"\\x04"):
+            if raw.startswith(b"\x04"):
                 payload = json.loads(raw[1:].decode("utf-8"))
             else:
                 payload = json.loads(raw.decode("utf-8"))
