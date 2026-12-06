@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from quotex_transport import QuotexTransport
+from backend.quotex_transport import QuotexTransport
 
 
 class FakeSocket:
