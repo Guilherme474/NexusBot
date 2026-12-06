@@ -615,6 +615,8 @@ async def _run_signal(item):
         if state.broker=="Safirion":
             duration=300 if s.expiry=="M5" else 60
             broker_args["expires_at"]=int(_target(s.time)+1)+duration*(level+1)
+        elif state.broker=="Quotex":
+            broker_args["signal_time"]=int(_target(s.time)+1)
         result=await state.executor.order_and_result(
             mode=c.mode, asset=s.pair, direction=s.direction.lower(), amount=value,
             expiration=5 if s.expiry=="M5" else 1, operation_type=s.operationType, **broker_args)
