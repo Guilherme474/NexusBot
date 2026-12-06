@@ -289,11 +289,12 @@ class QuotexTransport:
                     event = self.events.get(timeout=min(0.25, max(0.01, deadline - time.monotonic())))
                 except queue.Empty:
                     continue
-                if event.name == "s_authorization":
+                if event.name in ("s_authorization", "instruments/list"):
                     payload = event.payload
                     if isinstance(payload, dict) and payload.get("isSuccessful") is False:
                         raise QuotexProtocolError("Autorização Quotex recusada; confira a sessão SSID")
-                    return payload if isinstance(payload, dict) else {"isSuccessful": True}
+                    result = payload if isinstance(payload, dict) else {}
+                    return {**result, "isSuccessful": True, "authorization_confirmed_by": event.name}
                 deferred.append(event)
             raise QuotexProtocolError("Timeout aguardando confirmação de autorização Quotex")
         finally:
