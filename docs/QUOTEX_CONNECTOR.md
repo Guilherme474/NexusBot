@@ -19,6 +19,7 @@ This branch adds an isolated, read-only Quotex WebSocket connector.
 All routes require the normal NEXUS Authorization header:
 
 - `POST /api/quotex/connect` with JSON `{"ssid":"...","is_demo":true}`
+- `POST /api/quotex/subscribe` with JSON `{"asset":"EURUSD","timeframe":1}` (M1; use `5` for M5)
 - `GET /api/quotex/status`
 - `GET /api/quotex/events?limit=50`
 - `POST /api/quotex/disconnect`
