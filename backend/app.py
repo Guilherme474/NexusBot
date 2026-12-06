@@ -22,6 +22,7 @@ from iq_option.main import Adapter as IQAdapter
 from exnova_adapter import Adapter as ExnovaAdapter
 from bullex_adapter import Adapter as BullexAdapter
 from safirion_adapter import Adapter as SafirionAdapter
+from quotex_adapter import QuotexAdapter
 from nexus_auth import authenticated_uid, exchange_refresh_token
 
 app=FastAPI(title="NEXUS BOT Cloud", version="12.0")
@@ -29,7 +30,8 @@ app.include_router(cloud_router)
 LEGACY_CREDENTIALS_FILE=Path(os.getenv("NEXUS_CREDENTIALS_FILE", "/tmp/nexus_broker_credentials.enc"))
 CREDENTIALS_KEY=os.getenv("NEXUS_CREDENTIALS_KEY", "").encode()
 BROKERS={"iqoption":("IQ Option",IQAdapter),"exnova":("Exnova",ExnovaAdapter),
-         "bullex":("Bullex",BullexAdapter),"safirion":("Safirion",SafirionAdapter)}
+         "bullex":("Bullex",BullexAdapter),"safirion":("Safirion",SafirionAdapter),
+         "quotex":("Quotex",QuotexAdapter)}
 _restoration_task=None
 
 
@@ -153,7 +155,7 @@ def _selected_adapter(broker,load_saved=True):
     if key is None:
         raise HTTPException(404, "Corretora indisponível")
     if key not in state.adapters:
-        state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion") else BROKERS[key][1]()
+        state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion","quotex") else BROKERS[key][1]()
         if load_saved:
             saved=_load_credentials(broker)
             if saved:
@@ -303,7 +305,7 @@ async def _read_fresh_broker_balance(adapter, broker, mode):
     ensure=getattr(adapter,"ensure_connected",None)
     if callable(ensure):
         await ensure(mode)
-    if broker=="IQ Option":
+    if broker in ("IQ Option","Quotex"):
         getter=getattr(adapter,"get_balance",None)
         if not callable(getter):
             raise RuntimeError("Leitor de saldo da IQ Option indisponível")
@@ -344,7 +346,7 @@ async def broker_connect(code:str, body:BrokerLogin):
         # reaproveitar o status/conexão anterior nem o saldo que ficou em cache.
         result=await adapter.connect(body.email,body.password,body.mode)
         _save_credentials(broker,body.email,body.password,replace_unreadable=True)
-        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter)):
+        if previous is not adapter and isinstance(previous,(BullexAdapter,SafirionAdapter,QuotexAdapter)):
             await previous.disconnect()
         account_key=_broker_account_key(broker,body.email,body.mode)
         activate_session_profile(account_key,broker,body.mode)
@@ -414,7 +416,7 @@ def broker_status(code:str):
 async def broker_disconnect(code:str):
     _assert_safe_to_switch()
     adapter=_selected_adapter(_broker_name(code))
-    if code in ("bullex","safirion"):
+    if code in ("bullex","safirion","quotex"):
         try:
             await adapter.disconnect()
         except Exception as exc:
