@@ -363,3 +363,44 @@ def test_binary_degraded_access_is_denied_even_if_cached_entitlement_is_allowed(
     assert auth._check_access("paper-id-token","alice") is False
     monkeypatch.setattr(auth.urllib.request,"urlopen",lambda request,timeout:response(False))
     assert auth._check_access("paper-id-token","alice") is True
+
+
+def test_quotex_signal_is_delivered_only_to_quotex_adapter(identities,monkeypatch):
+    token,orders,_=identities
+
+    class FakeQuotexAdapter:
+        broker_code="QUOTEX"
+        def __init__(self,uid=None):
+            self.email=self.password=None
+            self.mode="demo"
+            self.connected=False
+            self.api=SimpleNamespace()
+        async def connect(self,email,password,mode):
+            self.email,self.password,self.mode=email,password,mode
+            self.connected=True
+            return {"connected":True,"mode":mode,"broker_balance":1000}
+        async def ensure_connected(self,mode):
+            self.mode=mode
+            self.connected=True
+        def status(self):
+            return {"connected":self.connected,"mode":self.mode,"broker":"Quotex"}
+        async def order_and_result(self,**kwargs):
+            orders.append((self.email,kwargs["asset"],kwargs["amount"]))
+            return {"order_id":"quotex-paper","win":True,"profit":1.6}
+
+    monkeypatch.setattr(bot,"BROKERS",{"quotex":("Quotex",FakeQuotexAdapter)})
+    with TestClient(bot.app) as client:
+        assert client.post("/api/broker/quotex/connect",headers=req(token,"alice"),
+                           json={"email":"alice@quotex.test","password":"secret","mode":"demo"}).status_code==200
+        assert client.post("/api/auth/cloud-session",headers=req(token,"alice"),
+                           json={"refresh_token":"paper-refresh-account-alice"}).status_code==200
+        assert client.post("/api/start",headers=req(token,"alice")).status_code==200
+
+        base={"pair":"EURUSD_otc","direction":"CALL","time":"12:00",
+              "expiry":"M1","market":"OTC","signal_id":"source-guard"}
+        iq=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},
+                       json={**base,"source":"IQ_OPTION"})
+        assert iq.json()["queued_users"]==0
+        quotex=client.post("/api/signal",headers={"Authorization":"Bearer paper-signals-only"},
+                           json={**base,"source":"QUOTEX","signal_id":"source-guard-quotex"})
+        assert quotex.json()["queued_users"]==1
