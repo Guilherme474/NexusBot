@@ -354,6 +354,8 @@ async def broker_connect(code:str, body:BrokerLogin):
         bind_executor(adapter)
         if body.mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,body.mode)
+        elif broker=="Quotex":
+            state.broker_balance=result.get("broker_balance")
         _persist_config()
         if previous is not adapter and previous is not None:
             previous.email=previous.password=None
@@ -391,6 +393,8 @@ async def broker_reconnect(code:str,mode:Literal["demo","real"]="demo"):
         bind_executor(adapter)
         if mode=="real":
             state.broker_balance=await _read_fresh_broker_balance(adapter,broker,mode)
+        elif broker=="Quotex":
+            state.broker_balance=result.get("broker_balance")
         _persist_config()
         return {**result,"broker_balance":state.broker_balance,"account_changed":True}
     except Exception as exc:
