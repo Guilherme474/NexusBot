@@ -47,3 +47,12 @@ no repositório após instalar FastAPI, httpx, pytest e as dependências do Bot.
 Antes de liberar, ainda é necessário validar duas contas NEXUS reais, conexão
 DEMO às corretoras, renovação/revogação e a ponte Bullex em ambiente de teste.
 Não publique as duas ramificações separadamente: o protocolo da Bullex muda.
+
+## Quotex — execução por sinais do Nexus Binary
+
+- Selecione **Quotex** em Ajustes e conecte a conta com e-mail e senha. As credenciais usam o cofre criptografado por usuário já existente no Bot.
+- O adapter de execução é independente dos adapters IQ Option, Exnova, Bullex e Safirion.
+- O endpoint `POST /api/signal` aceita `source: "QUOTEX"` e só entrega esse sinal a usuários com Quotex selecionada e conectada. Sinais IQ não são enviados a uma sessão Quotex.
+- O adapter usa PyQuotex (cliente WebSocket não oficial) e envia uma única mensagem de abertura por ordem. A conexão, autenticação, confirmação e liquidação precisam ser validadas em conta DEMO antes de qualquer uso real.
+- A biblioteca upstream exige Python 3.12+. O CI usa a mesma versão.
+- A integração não é uma API oficial da Quotex; mudanças de protocolo, bloqueios ou termos da plataforma podem interromper a conexão. Não habilite REAL sem validar o fluxo completo e o risco operacional.
