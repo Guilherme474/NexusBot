@@ -41,6 +41,8 @@ _disable_plaintext_session_files()
 class QuotexAdapter:
     """Async broker adapter for the NEXUS execution worker."""
 
+    broker_code = "QUOTEX"
+
     def __init__(self, uid: str):
         self.uid = str(uid)
         self.email: str | None = None
