@@ -3,6 +3,7 @@ import json
 
 from quotex_adapter import QuotexAdapter
 from cloud_engine import Signal
+from pyquotex.global_value import WebsocketStatus
 
 
 class FakeSlot:
@@ -32,6 +33,7 @@ class FakeAPI:
 class FakeClient:
     def __init__(self):
         self.api = FakeAPI()
+        self.api.state = type("State", (), {"status": WebsocketStatus.CONNECTED})()
         self.started = None
 
     async def start_realtime_price(self, asset, duration):
