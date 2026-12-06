@@ -137,6 +137,8 @@ class QuotexAdapter:
             await self.ensure_connected(mode)
             duration = 300 if int(expiration) == 5 else 60
             symbol = str(asset or "").strip().upper().replace("/", "").replace(" ", "")
+            if symbol.endswith("_OTC"):
+                symbol = symbol[:-4] + "_otc"
             if not symbol:
                 raise RuntimeError("Ativo Quotex inválido")
             action = str(direction).strip().lower()
