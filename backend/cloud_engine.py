@@ -29,6 +29,7 @@ class Signal(BaseModel):
     operationType: str = "Binária"
     signal_id: Optional[str] = None
     engine: Literal["STANDARD","H1_RETEST"] = "STANDARD"
+    source: Literal["IQ_OPTION","QUOTEX"] = "IQ_OPTION"
 
 class BotConfig(BaseModel):
     mode: Literal["demo","real"] = "demo"
@@ -484,6 +485,7 @@ async def _notify_binary_execution_result(signal:Signal,label:str):
         "result":result_label,
         "entry_at":entry_at,
         "broker":state.broker,
+        "source":signal.source,
     }
     if not state.uid or not signal_id:
         log.error("BINARY_EXECUTION_RESULT_RELAY_SKIPPED missing_uid_or_signal_id")
@@ -521,7 +523,7 @@ async def _broker_balance():
         # IQ Option's SDK keeps balance_id globally; its adapter must select
         # the owning user's account and read the balance atomically.
         adapter_getter=getattr(state.executor,"get_balance",None)
-        if state.broker=="IQ Option" and callable(adapter_getter):
+        if state.broker in ("IQ Option","Quotex") and callable(adapter_getter):
             raw=await adapter_getter(state.config.mode)
         else:
             ensure=getattr(state.executor,"ensure_connected",None)
@@ -570,6 +572,10 @@ async def _entry_amount(payout):
 async def _run_signal(item):
     s:Signal=item["signal"]; c=state.config
     if not state.enabled: return
+    if (s.source=="QUOTEX") != (state.broker=="Quotex"):
+        state.status="FONTE DO SINAL NÃO CORRESPONDE À CORRETORA SELECIONADA"
+        log.error("EXECUTION_BLOCKED_SOURCE_MISMATCH source=%s broker=%s",s.source,state.broker)
+        return
     if not await _authorized_to_trade():
         return
     if _post_loss_bucket(s.expiry)["waiting"]:
@@ -781,6 +787,8 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
         with use_user(uid):
             if not state.enabled or state.executor is None:
                 return 0
+            if (s.source=="QUOTEX") != (state.broker=="Quotex"):
+                return 0
             if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
                 state.status="CONECTE A CORRETORA PARA EXECUTAR"
                 return 0
@@ -802,7 +810,7 @@ async def receive_signal(s:Signal, authorization:Optional[str]=Header(default=No
 
 async def _receive_signal_for_user(s:Signal):
     ensure_worker()
-    key=s.signal_id or f"{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
+    key=s.signal_id or f"{s.source}|{s.pair}|{s.direction}|{s.time}|{s.expiry}|{s.operationType}"
     log.warning("SIGNAL_RECEIVED %s", json.dumps(s.model_dump(), ensure_ascii=False))
     if s.market != state.config.market:
         log.info("SIGNAL_IGNORED market=%s selected_market=%s",s.market,state.config.market)
@@ -1092,7 +1100,7 @@ async def _refresh_panel_balance(executor,api,account_key,session_id,balance,exe
     # The displayed balance belongs to a specific broker login, not merely to
     # the adapter object (which is reused when the same broker changes account).
     try:
-        if state.broker=="IQ Option":
+        if state.broker in ("IQ Option","Quotex"):
             getter=getattr(executor,"get_balance",None)
             if not callable(getter): return
             value=round(float(await getter("real")),2)
