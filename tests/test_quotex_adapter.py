@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 from quotex_adapter import QuotexAdapter
 from cloud_engine import Signal
@@ -80,5 +81,27 @@ def test_quotex_adapter_sends_exactly_one_order_frame():
             "win": True, "draw": False, "profit": 1.7,
             "order_id": "qx-order-123", "status": "win"
         }
+
+    asyncio.run(run())
+
+
+def test_quotex_adapter_rejects_stale_signal_without_order():
+    async def run():
+        adapter = QuotexAdapter("test-user")
+        client = FakeClient()
+        adapter.client = client
+        adapter.api = client.api
+        adapter.connected = True
+        adapter.mode = "demo"
+        try:
+            await adapter.order_and_result(
+                mode="demo", asset="EURUSD", direction="call",
+                amount=2.0, expiration=1, signal_time=time.time() - 30
+            )
+        except RuntimeError as exc:
+            assert "expirado" in str(exc).lower()
+        else:
+            raise AssertionError("stale Quotex signal should be rejected")
+        assert not any(x.startswith('42["orders/open",') for x in client.api.frames)
 
     asyncio.run(run())
