@@ -309,6 +309,23 @@ async def quotex_connect(body:QuotexConnect):
             "account":{k:v for k,v in authorization.items() if k not in ("ssid","session","token")}}
 
 
+class QuotexSubscribe(BaseModel):
+    asset: str=Field(min_length=5,max_length=24)
+    timeframe: Literal[1,5]=1
+
+
+@app.post("/api/quotex/subscribe")
+def quotex_subscribe(body:QuotexSubscribe):
+    with _quotex_guard:
+        transport=_quotex_sessions.get(state.uid)
+    if transport is None:
+        raise HTTPException(409,"Conecte a sessão Quotex antes de assinar um ativo")
+    try:
+        return transport.subscribe_asset(body.asset,body.timeframe*60)
+    except QuotexProtocolError as exc:
+        raise HTTPException(409,str(exc)) from exc
+
+
 @app.get("/api/quotex/status")
 def quotex_status():
     with _quotex_guard:
