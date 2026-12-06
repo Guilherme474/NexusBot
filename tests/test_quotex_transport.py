@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from backend.quotex_transport import QuotexTransport
+from backend.quotex_transport import QuotexTransport, SocketEvent
 
 
 class FakeSocket:
@@ -38,6 +38,23 @@ class QuotexTransportTests(unittest.TestCase):
         self.client._on_message(None, "40")
         self.assertTrue(self.client._ready.is_set())
         self.assertTrue(self.client._namespace_open)
+
+    def test_authentication_uses_caller_ssid_and_demo_flag(self):
+        self.client._namespace_open = True
+        def send(packet):
+            self.client.ws.send(packet)
+            self.client.events.put(SocketEvent(
+                name="s_authorization",
+                payload={"isSuccessful": True, "userId": "test"},
+                received_at=0,
+            ))
+        self.client._send = send
+        result = self.client.authenticate("test-ssid", is_demo=False, timeout=0.1)
+        self.assertTrue(result["isSuccessful"])
+        packet = self.client.ws.sent[-1]
+        self.assertTrue(packet.startswith('42["authorization",'))
+        self.assertIn('"isDemo":0', packet)
+        self.assertIn('"session":"test-ssid"', packet)
 
     def test_malformed_event_is_ignored(self):
         self.client._on_message(None, '42{"not":"an event array"}')
