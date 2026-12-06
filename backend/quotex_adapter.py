@@ -134,6 +134,7 @@ class QuotexAdapter:
         amount: float,
         expiration: int,
         operation_type: str = "Binária",
+        signal_time: float | None = None,
         **_kwargs: Any,
     ) -> dict[str, Any]:
         """Open one fixed-time order and wait for that order's settlement."""
@@ -158,6 +159,8 @@ class QuotexAdapter:
             api = client.api
             await client.start_realtime_price(symbol, duration)
             server_now = int(await client.get_server_time())
+            if signal_time is not None and time.time() > float(signal_time) + 8:
+                raise RuntimeError("Sinal Quotex expirado; entrada não enviada")
             expiry_at = qx_expiration.get_expiration_time_quotex(server_now, duration)
             await api.settings_apply(symbol, expiry_at, is_fast_option=True, end_time=expiry_at)
 
