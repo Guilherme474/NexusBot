@@ -65,6 +65,15 @@ class QuotexTransportTests(unittest.TestCase):
         self.assertEqual(event.name, "quotes/stream")
         self.assertEqual(event.payload, payload)
 
+    def test_subscribe_asset_sends_only_read_only_market_events(self):
+        self.client._namespace_open = True
+        result = self.client.subscribe_asset("EURUSD_otc", 60)
+        self.assertEqual(result, {"asset": "EURUSD_otc", "period": 60, "subscribed": True})
+        self.assertEqual(len(self.client.ws.sent), 3)
+        self.assertIn('["instruments/follow","EURUSD_otc"]', self.client.ws.sent[0])
+        self.assertIn('"period":60', self.client.ws.sent[1])
+        self.assertIn('["chart_notification/get"', self.client.ws.sent[2])
+
     def test_malformed_event_is_ignored(self):
         self.client._on_message(None, '42{"not":"an event array"}')
         self.assertIsNone(self.client.next_event(timeout=0.01))
