@@ -58,8 +58,12 @@ class QuotexAdapter:
 
     def status(self) -> dict[str, Any]:
         api_state = getattr(getattr(self.client, "api", None), "state", None)
-        connected = bool(self.client and self.connected and api_state is not None
-                         and str(getattr(api_state, "status", "")).lower().endswith("connected"))
+        try:
+            from pyquotex.global_value import WebsocketStatus
+            socket_connected = api_state is not None and api_state.status == WebsocketStatus.CONNECTED
+        except Exception:
+            socket_connected = False
+        connected = bool(self.client and self.connected and socket_connected)
         self.connected = connected
         return {
             "broker": "Quotex",
