@@ -31,13 +31,11 @@ memory per authenticated UID. A service restart therefore requires reconnecting.
 ## Important protocol boundary
 
 The WebSocket endpoint and Engine.IO version are confirmed by the browser
-connection details. Public protocol implementations also document the
-authorization event and binary event framing. However, the exact Quotex
-subscription payload needed to request a particular symbol/timeframe has not
-yet been verified against this account/session. This branch therefore exposes
-received raw events and does not invent a candle subscription or send trades.
-Market-data integration is not considered complete until a real authenticated
-session returns quote/candle events and their payloads are validated.
+connection details. The connector sends the documented read-only subscription
+sequence: `instruments/follow`, `instruments/update`, and
+`chart_notification/get`. Incoming quote and candle frames are exposed as
+raw events so their payloads can be validated against a live authenticated
+account. No order or trade event is sent.
 
 ## Tests
 
