@@ -15,3 +15,10 @@ test("Quotex UI signals are cloud-managed and never enter the local IQ order que
   assert.ok(receiver.indexOf("cloudManaged:true") < receiver.indexOf("const ativo="),
     "Quotex must exit before the local queue/execution path");
 });
+
+
+test("Quotex cannot fall through to legacy IQ Option order/result endpoints", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../frontend/assets/app3.js"), "utf8");
+  assert.match(source, /Ordens Quotex são executadas exclusivamente pelo Nexus Cloud/);
+  assert.match(source, /Resultados Quotex são acompanhados pelo Nexus Cloud/);
+});
