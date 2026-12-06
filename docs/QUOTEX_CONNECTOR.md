@@ -44,5 +44,5 @@ session returns quote/candle events and their payloads are validated.
 Run from repository root:
 
 ```bash
-python -m unittest tests.test_quotex_transport -v
+python -m unittest discover -s tests -p 'test_quotex_transport.py' -v
 ```
