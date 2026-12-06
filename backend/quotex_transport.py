@@ -62,6 +62,7 @@ class QuotexTransport:
         self._upgrades: list[str] = []
         self._ping_interval = 25.0
         self._ping_timeout = 20.0
+        self._pending_binary_event: Optional[str] = None
 
     @staticmethod
     def _packet_type(packet: str) -> str:
@@ -81,9 +82,57 @@ class QuotexTransport:
         # Socket.IO namespace frame until the Engine.IO OPEN packet arrives.
         return None
 
+    def _on_data(self, _ws: websocket.WebSocketApp, data: Any, opcode: int, _finished: bool) -> None:
+        # Quotex Socket.IO binary attachments use Engine.IO MESSAGE byte 0x04
+        # followed by UTF-8 JSON. Text frames continue through _on_message.
+        if opcode != 2:
+            return
+        try:
+            raw = bytes(data)
+            if raw.startswith(b"\\x04"):
+                payload = json.loads(raw[1:].decode("utf-8"))
+            else:
+                payload = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, TypeError):
+            return
+        event_name = self._pending_binary_event or self._infer_binary_event(payload)
+        self._pending_binary_event = None
+        if not event_name:
+            return
+        event = SocketEvent(name=event_name, payload=payload, received_at=time.time())
+        try:
+            self.events.put_nowait(event)
+        except queue.Full:
+            try:
+                self.events.get_nowait()
+                self.events.put_nowait(event)
+            except queue.Empty:
+                pass
+
+    @staticmethod
+    def _infer_binary_event(payload: Any) -> Optional[str]:
+        if isinstance(payload, list) and payload and isinstance(payload[0], list):
+            first = payload[0]
+            if len(first) >= 3 and isinstance(first[0], int) and isinstance(first[1], str):
+                return "instruments/list"
+            if len(first) >= 3 and isinstance(first[0], str) and isinstance(first[1], (int, float)):
+                return "quotes/stream"
+        if isinstance(payload, dict):
+            if all(key in payload for key in ("asset", "period", "history")):
+                return "history/list/v2"
+        return None
+
     def _on_message(self, _ws: websocket.WebSocketApp, raw: str) -> None:
         self._last_message_at = time.time()
         if not isinstance(raw, str) or not raw:
+            return
+        if raw.startswith("451-["):
+            try:
+                header = json.loads(raw[len("451-"):])
+                if isinstance(header, list) and header and isinstance(header[0], str):
+                    self._pending_binary_event = header[0]
+            except ValueError:
+                self._pending_binary_event = None
             return
         packet_type = self._packet_type(raw)
 
@@ -188,6 +237,7 @@ class QuotexTransport:
             header=headers,
             on_open=self._on_open,
             on_message=self._on_message,
+            on_data=self._on_data,
             on_error=self._on_error,
             on_close=self._on_close,
         )
@@ -241,9 +291,9 @@ class QuotexTransport:
                     continue
                 if event.name == "s_authorization":
                     payload = event.payload
-                    if isinstance(payload, dict) and payload.get("isSuccessful") is True:
-                        return payload
-                    raise QuotexProtocolError("Autorização Quotex recusada; confira a sessão SSID")
+                    if isinstance(payload, dict) and payload.get("isSuccessful") is False:
+                        raise QuotexProtocolError("Autorização Quotex recusada; confira a sessão SSID")
+                    return payload if isinstance(payload, dict) else {"isSuccessful": True}
                 deferred.append(event)
             raise QuotexProtocolError("Timeout aguardando confirmação de autorização Quotex")
         finally:
