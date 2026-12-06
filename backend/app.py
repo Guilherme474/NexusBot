@@ -305,8 +305,7 @@ async def quotex_connect(body:QuotexConnect):
     if previous:
         previous.close()
     return {"ok":True,"broker":"Quotex","mode":"demo" if body.is_demo else "real",
-            "transport":handshake,"authenticated":True,
-            "account":{k:v for k,v in authorization.items() if k not in ("ssid","session","token")}}
+            "transport":handshake,"authenticated":True}
 
 
 class QuotexSubscribe(BaseModel):
