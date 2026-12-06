@@ -389,6 +389,7 @@ def test_quotex_signal_is_delivered_only_to_quotex_adapter(identities,monkeypatc
             return {"order_id":"quotex-paper","win":True,"profit":1.6}
 
     monkeypatch.setattr(bot,"BROKERS",{"quotex":("Quotex",FakeQuotexAdapter)})
+    monkeypatch.setattr(engine,"_target",lambda _:time.time()+60)
     with TestClient(bot.app) as client:
         assert client.post("/api/broker/quotex/connect",headers=req(token,"alice"),
                            json={"email":"alice@quotex.test","password":"secret","mode":"demo"}).status_code==200
