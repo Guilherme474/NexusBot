@@ -157,8 +157,8 @@ class QuotexAdapter:
             client = self.client
             api = client.api
             await client.start_realtime_price(symbol, duration)
-            await client.get_server_time()
-            expiry_at = qx_expiration.get_expiration_time_quotex(int(time.time()), duration)
+            server_now = int(await client.get_server_time())
+            expiry_at = qx_expiration.get_expiration_time_quotex(server_now, duration)
             await api.settings_apply(symbol, expiry_at, is_fast_option=True, end_time=expiry_at)
 
             api.buy_id = None
