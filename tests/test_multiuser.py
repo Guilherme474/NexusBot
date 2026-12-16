@@ -363,3 +363,47 @@ def test_binary_degraded_access_is_denied_even_if_cached_entitlement_is_allowed(
     assert auth._check_access("paper-id-token","alice") is False
     monkeypatch.setattr(auth.urllib.request,"urlopen",lambda request,timeout:response(False))
     assert auth._check_access("paper-id-token","alice") is True
+
+def test_real_expired_uncertain_order_can_be_reset_without_broker(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        with engine.use_user("alice"):
+            engine.state.config.mode="real"
+            engine.state.enabled=False
+            engine.state.session_status="PAUSED"
+            engine.state.execution={
+                "stage":"ORDEM_RESULTADO",
+                "signal":{"expiry":"M1"},
+                "level":0,
+                "at":time.time()-120,
+            }
+            engine._persist_config()
+        response=client.post("/api/session/reset-real",headers=req(token,"alice"))
+        assert response.status_code==200, response.text
+        assert response.json()["expired_execution_cleared"] is True
+        with engine.use_user("alice"):
+            assert engine.state.execution is None
+            assert engine.state.enabled is False
+            assert engine.state.session_status=="IDLE"
+
+
+def test_real_unexpired_uncertain_order_cannot_be_cleared_early(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        with engine.use_user("alice"):
+            engine.state.config.mode="real"
+            engine.state.enabled=False
+            engine.state.session_status="PAUSED"
+            engine.state.execution={
+                "stage":"ORDEM_RESULTADO",
+                "signal":{"expiry":"M5"},
+                "level":0,
+                "at":time.time(),
+            }
+            engine._persist_config()
+        response=client.post("/api/session/reset-real",headers=req(token,"alice"))
+        assert response.status_code==409
+        with engine.use_user("alice"):
+            assert engine.state.execution is not None
+            assert engine.state.session_status=="PAUSED"
+
