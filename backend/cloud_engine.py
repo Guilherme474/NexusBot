@@ -1073,36 +1073,23 @@ async def reset_real_session():
         raise HTTPException(403,"Zerar sessão REAL está disponível somente em REAL")
     if state.enabled:
         raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
-    uncertain_expired=_uncertain_execution() and _can_reset_uncertain()
-    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not uncertain_expired:
-        raise HTTPException(409,"Aguarde a operação atual terminar")
-    # An expired, unconfirmed order must not remain a permanent activation lock.
-    # Archive the unresolved execution for audit, clear only the active execution,
-    # and let the next REAL activation obtain a fresh broker balance.
-    if uncertain_expired:
-        _archive_current_session("RESET_REAL",saved=True)
-        _new_session()
-        state.session_status="IDLE"
-        state.status="BOT DESATIVADO"
-        _persist_config()
-        return {"ok":True,"broker_balance":state.broker_balance,
-                "broker_account_key":state.broker_account_key,"session_id":state.session_id,
-                "expired_execution_cleared":True}
-    if (str(state.broker).strip().casefold()=="safirion"
-            and (not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None))):
-        raise HTTPException(409,"As credenciais da Safirion não estão carregadas. Abra Ajustes e reconecte sua conta.")
-    current_balance=await _broker_balance()
-    if current_balance is None or current_balance < 0:
-        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora. Reconecte a corretora e tente novamente.")
+    # Only an order whose submission/result is still uncertain can delay reset.
+    # Once its own expiry + gale window + settlement buffer elapsed, recovery is
+    # safe even if broker credentials, balance, or status endpoints are offline.
+    if _uncertain_execution() and not _can_reset_uncertain():
+        raise HTTPException(409,"A ordem ainda pode estar aberta. Aguarde a expiração e a confirmação na corretora.")
+    # A reset is local session administration, not a broker operation. Never
+    # make account recovery depend on a live balance request or decrypted vault.
+    # Clear the cached balance so the next activation must obtain a fresh one.
     _archive_current_session("RESET_REAL",saved=True)
     _new_session()
-    state.broker_balance=round(float(current_balance),2)
-    # Fica pausada até o usuário ativar o BOT. Ao ativar, esta mesma sessão
-    # começa com o saldo real capturado no reset; desligar/ligar depois não zera.
+    state.broker_balance=None
     state.session_status="IDLE"
     state.status="BOT DESATIVADO"
     _persist_config()
-    return {"ok":True,"broker_balance":state.broker_balance,"broker_account_key":state.broker_account_key,"session_id":state.session_id}
+    return {"ok":True,"broker_balance":None,
+            "broker_account_key":state.broker_account_key,"session_id":state.session_id,
+            "balance_refresh_required":True}
 
 async def _refresh_panel_balance(executor,api,account_key,session_id,balance,execution):
     # The displayed balance belongs to a specific broker login, not merely to
