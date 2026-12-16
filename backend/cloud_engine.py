@@ -963,7 +963,13 @@ async def _new_real_session_with_live_balance():
 @router.post("/start")
 async def start(body:StartRequest=StartRequest()):
     if _uncertain_execution():
-        raise HTTPException(409,"Ordem anterior sem confirmação; confira na corretora e zere a sessão após a expiração")
+        if not _can_reset_uncertain():
+            raise HTTPException(409,"Ordem anterior ainda pode estar aberta; aguarde a expiração e a confirmação na corretora")
+        # Self-heal an expired uncertain-order lock on activation as well as on
+        # manual reset. Preserve the unresolved order in the archived session.
+        _archive_current_session("RECOVERY_EXPIRED_ORDER",saved=True)
+        _new_session()
+        state.broker_balance=None
     if state.executor is None: raise HTTPException(503,"Executor da corretora não configurado")
     if not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None):
         raise HTTPException(503,"Conecte a corretora antes de ativar o Bot")
