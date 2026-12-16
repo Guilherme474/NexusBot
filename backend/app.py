@@ -154,13 +154,16 @@ def _selected_adapter(broker,load_saved=True):
         raise HTTPException(404, "Corretora indisponível")
     if key not in state.adapters:
         state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion") else BROKERS[key][1]()
-        if load_saved:
-            saved=_load_credentials(broker)
-            if saved:
-                state.adapters[key].email=saved.get("email")
-                state.adapters[key].password=saved.get("password")
-                state.adapters[key].mode=state.config.mode
-    return state.adapters[key]
+    adapter=state.adapters[key]
+    # Rehydrate saved credentials even when this user's adapter already exists
+    # but lost its in-memory login after a disconnect/restart.
+    if load_saved and (not getattr(adapter,"email",None) or not getattr(adapter,"password",None)):
+        saved=_load_credentials(broker)
+        if saved:
+            adapter.email=saved.get("email")
+            adapter.password=saved.get("password")
+            adapter.mode=state.config.mode
+    return adapter
 
 
 def _bootstrap_user():
