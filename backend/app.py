@@ -192,8 +192,10 @@ async def authorize_user(request:Request, call_next):
             # Loading the broker adapter decrypts the credential vault. Do not
             # make read-only state/config requests depend on that vault being
             # available; initialize it only for operations that need a broker.
-            if path in ("/api/start", "/api/session/reset-real"):
+            if path == "/api/start":
                 _bootstrap_user()
+            # REAL reset can clear an already-expired uncertain execution without
+            # decrypting broker credentials; activation will validate the broker later.
             response=await call_next(request)
         response.headers["Cache-Control"]="no-store"
         return response
