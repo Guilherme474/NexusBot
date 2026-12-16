@@ -190,7 +190,7 @@ async function confirmResetSession(){
       const r=await adapterFetch('/api/session/reset-real',{method:'POST',timeout:90000});
       autoRealArmado=false;fila=[];
       if(Number.isFinite(Number(r?.broker_balance)))contas.real.initial=Number(r.broker_balance);
-      log('info','Sessão REAL zerada. Novo saldo inicial: '+brl(Number(r?.broker_balance||0))+'.');
+      log('info',r?.balance_refresh_required?'Sessão REAL zerada. O saldo será atualizado ao conectar a corretora.':'Sessão REAL zerada.');
     }else{
       await adapterFetch('/api/session/reset-demo',{method:'POST',timeout:7000});
       contas.demo=novaConta(Math.max(0,num('initialBalance',0)));
