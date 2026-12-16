@@ -427,3 +427,27 @@ def test_real_reset_does_not_depend_on_broker_balance_or_credentials(identities)
             assert engine.state.session_status=="IDLE"
             assert engine.state.broker_balance is None
 
+def test_start_auto_recovers_expired_uncertain_real_order(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        connected=client.post("/api/broker/iqoption/connect",headers=req(token,"alice"),
+                              json={"email":"alice@example.test","password":"secret","mode":"real"})
+        assert connected.status_code==200, connected.text
+        with engine.use_user("alice"):
+            engine.state.config.mode="real"
+            engine.state.enabled=False
+            engine.state.execution={
+                "stage":"ORDEM_RESULTADO",
+                "signal":{"expiry":"M1"},
+                "level":0,
+                "at":time.time()-120,
+            }
+            engine.state.session_status="PAUSED"
+            engine._persist_config()
+        response=client.post("/api/start",headers=req(token,"alice"))
+        assert response.status_code==200, response.text
+        with engine.use_user("alice"):
+            assert engine.state.execution is None
+            assert engine.state.enabled is True
+            assert engine.state.session_status=="ACTIVE"
+
