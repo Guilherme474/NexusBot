@@ -407,3 +407,23 @@ def test_real_unexpired_uncertain_order_cannot_be_cleared_early(identities):
             assert engine.state.execution is not None
             assert engine.state.session_status=="PAUSED"
 
+def test_real_reset_does_not_depend_on_broker_balance_or_credentials(identities):
+    token,orders,_=identities
+    with TestClient(bot.app) as client:
+        with engine.use_user("alice"):
+            engine.state.config.mode="real"
+            engine.state.enabled=False
+            engine.state.execution=None
+            engine.state.executor=None
+            engine.state.broker_balance=123.45
+            engine.state.session_status="PAUSED"
+            engine._persist_config()
+        response=client.post("/api/session/reset-real",headers=req(token,"alice"))
+        assert response.status_code==200, response.text
+        assert response.json()["balance_refresh_required"] is True
+        with engine.use_user("alice"):
+            assert engine.state.execution is None
+            assert engine.state.enabled is False
+            assert engine.state.session_status=="IDLE"
+            assert engine.state.broker_balance is None
+
