@@ -155,14 +155,18 @@ def _selected_adapter(broker,load_saved=True):
     if key not in state.adapters:
         state.adapters[key]=BROKERS[key][1](state.uid) if key in ("bullex","safirion") else BROKERS[key][1]()
     adapter=state.adapters[key]
-    # Rehydrate saved credentials even when this user's adapter already exists
-    # but lost its in-memory login after a disconnect/restart.
-    if load_saved and (not getattr(adapter,"email",None) or not getattr(adapter,"password",None)):
+    # Always re-read this user's encrypted vault before broker operations.
+    # This avoids relying on credentials left only in an old in-memory adapter.
+    if load_saved:
         saved=_load_credentials(broker)
-        if saved:
+        if saved and saved.get("email") and saved.get("password"):
+            changed=(getattr(adapter,"email",None)!=saved.get("email")
+                     or getattr(adapter,"password",None)!=saved.get("password"))
             adapter.email=saved.get("email")
             adapter.password=saved.get("password")
             adapter.mode=state.config.mode
+            if changed:
+                adapter.connected=False
     return adapter
 
 
