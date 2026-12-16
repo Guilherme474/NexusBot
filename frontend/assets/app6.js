@@ -187,7 +187,7 @@ async function confirmResetSession(){
   closeResetSessionModal();
   try{
     if(modo==='real'){
-      const r=await adapterFetch('/api/session/reset-real',{method:'POST',timeout:7000});
+      const r=await adapterFetch('/api/session/reset-real',{method:'POST',timeout:90000});
       autoRealArmado=false;fila=[];
       if(Number.isFinite(Number(r?.broker_balance)))contas.real.initial=Number(r.broker_balance);
       log('info','Sessão REAL zerada. Novo saldo inicial: '+brl(Number(r?.broker_balance||0))+'.');
