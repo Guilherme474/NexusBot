@@ -79,7 +79,7 @@ def _check_access(token, uid):
     # The existing Binary endpoint checks revocation and returns whether a
     # commercial-access decision is degraded by a stale Firestore cache.
     request = urllib.request.Request(ACCESS_URL, headers={"Authorization": "Bearer " + token})
-    with urllib.request.urlopen(request, timeout=5) as response:
+    with urllib.request.urlopen(request, timeout=15) as response:
         data = json.load(response)
     access = data.get("access") if isinstance(data, dict) else None
     return (data.get("ok") is True and isinstance(access, dict)
