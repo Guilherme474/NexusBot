@@ -1073,14 +1073,27 @@ async def reset_real_session():
         raise HTTPException(403,"Zerar sessão REAL está disponível somente em REAL")
     if state.enabled:
         raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
-    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not _can_reset_uncertain():
+    uncertain_expired=_uncertain_execution() and _can_reset_uncertain()
+    if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not uncertain_expired:
         raise HTTPException(409,"Aguarde a operação atual terminar")
+    # An expired, unconfirmed order must not remain a permanent activation lock.
+    # Archive the unresolved execution for audit, clear only the active execution,
+    # and let the next REAL activation obtain a fresh broker balance.
+    if uncertain_expired:
+        _archive_current_session("RESET_REAL",saved=True)
+        _new_session()
+        state.session_status="IDLE"
+        state.status="BOT DESATIVADO"
+        _persist_config()
+        return {"ok":True,"broker_balance":state.broker_balance,
+                "broker_account_key":state.broker_account_key,"session_id":state.session_id,
+                "expired_execution_cleared":True}
     if (str(state.broker).strip().casefold()=="safirion"
             and (not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None))):
-        raise HTTPException(409,"As credenciais da Safirion não estão carregadas. Abra Ajustes, reconecte sua conta Safirion e tente zerar a sessão novamente.")
+        raise HTTPException(409,"As credenciais da Safirion não estão carregadas. Abra Ajustes e reconecte sua conta.")
     current_balance=await _broker_balance()
     if current_balance is None or current_balance < 0:
-        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora. Verifique a conexão Safirion e tente novamente.")
+        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora. Reconecte a corretora e tente novamente.")
     _archive_current_session("RESET_REAL",saved=True)
     _new_session()
     state.broker_balance=round(float(current_balance),2)
