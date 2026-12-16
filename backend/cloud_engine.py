@@ -1075,9 +1075,12 @@ async def reset_real_session():
         raise HTTPException(409,"Desative o BOT antes de zerar a sessão")
     if state.execution and state.execution.get("stage") not in (None,"FINALIZADO","ERRO") and not _can_reset_uncertain():
         raise HTTPException(409,"Aguarde a operação atual terminar")
+    if (str(state.broker).strip().casefold()=="safirion"
+            and (not getattr(state.executor,"email",None) or not getattr(state.executor,"password",None))):
+        raise HTTPException(409,"As credenciais da Safirion não estão carregadas. Abra Ajustes, reconecte sua conta Safirion e tente zerar a sessão novamente.")
     current_balance=await _broker_balance()
     if current_balance is None or current_balance < 0:
-        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora")
+        raise HTTPException(503,"Não foi possível consultar o saldo atual da corretora. Verifique a conexão Safirion e tente novamente.")
     _archive_current_session("RESET_REAL",saved=True)
     _new_session()
     state.broker_balance=round(float(current_balance),2)
